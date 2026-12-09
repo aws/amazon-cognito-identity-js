@@ -1,0 +1,52 @@
+# Change Log
+
+## 10.0.0
+
+Version 10, a rewrite with no dependency on the AWS SDK or on Amplify. It runs on `fetch` and
+`crypto.getRandomValues`, and its API follows Amplify JS v6 (`aws-amplify/auth`).
+
+It replaces the version 6 API (`CognitoUserPool`, `CognitoUser` and their callbacks). Existing sessions carry over.
+See [Migrating from version 6](README.md#migrating-from-version-6).
+
+### Added
+
+- `CognitoAuth`, covering sign-up and auto sign-in, sign-in, sign-out, sessions and token refresh, user
+  attributes, password reset and change, and account deletion.
+- Three entry points: the main entry, `./browser` and `./server`.
+- Password sign-in with SRP, so the password is not sent to Cognito.
+- Multi-step sign-in reported through `nextStep`, covering TOTP, SMS and email codes, custom challenges, new
+  password required, MFA selection and setup, and first-factor selection with `USER_AUTH`.
+- Tokens returned as `JWT` objects with a decoded `payload`, and `decodeJWT`.
+- `fetchAuthSession` options `forceRefresh` and `clientMetadata`. Refresh uses `GetTokensFromRefreshToken`, so
+  app clients with refresh token rotation work.
+- `refreshStrategy`, to choose whether a failed early refresh returns the still-valid tokens or throws.
+- A refresh token that Cognito rejects ends the session and emits `tokenRefresh_failure`. In a browser, if
+  another tab has already rotated the refresh token, the SDK returns that tab's tokens instead.
+- Passkeys: `associateWebAuthnCredential`, `listWebAuthnCredentials`, `deleteWebAuthnCredential`, passkey
+  sign-in through `USER_AUTH`, and `PasskeyError` with Amplify's error codes.
+- TOTP: `setUpTOTP`, `verifyTOTPSetup`, `fetchMFAPreference` and `updateMFAPreference`.
+- Token storage behind a three-method `StorageAdapter` interface, with `localStorageAdapter`,
+  `sessionStorageAdapter`, `inMemoryStorageAdapter` and `createNamespacedStorage`. Default storage uses the same
+  keys as version 6, so existing sessions carry over.
+- Cross-tab sync through `CrossTabSync`, on by default in browsers, and `dispose()` to release it.
+- Remembered devices on user pools that track devices: new devices are confirmed and remembered devices sign in
+  the way version 6 does, using the same storage keys.
+- `signOut` revokes the refresh token with Cognito when the session is revocable, and `signOut({ global: true })`
+  signs the user out of every device. A global sign-out or `deleteUser` also signs out other open tabs that
+  signed in separately as the same user, such as tabs using `sessionStorage`.
+- Auth events through `listen`: `signedIn` with the user, `signedOut`, `tokenRefresh` and `tokenRefresh_failure`
+  with the error.
+- `region` derived from the user pool ID when not set.
+- A server entry with `createCognitoServerAuth`, request-scoped storage through `forRequest`, and
+  `CookieStorageAdapter` for `HttpOnly` cookie sessions.
+- Token signature verification on the server entry. A token that fails verification reads as no session.
+- Confidential client support on the server entry, with `clientSecret` as a string or a function, and
+  `computeSecretHash`.
+- Multi-region support through `mrrConfig`, with per-operation opt-in, `routeRegion` and `failoverRegion`.
+- `endpoint` as a URL string or a function `(region) => url`. The function form works with `mrrConfig`. The URL
+  must use `https://`, or `http://` on `localhost`, `127.0.0.1` or `[::1]`.
+- Error classes exported from the main entry. Every error the SDK throws is a `CognitoAuthError`, and its `name`
+  is typed as `CognitoAuthErrorName`, which lists the known Cognito and SDK error names. Errors caused by the
+  caller's code or configuration have a `recoverySuggestion` that says how to fix them.
+- React Native support with no native module, using `react-native-get-random-values` and `AsyncStorage` as
+  `tokenStorage`.

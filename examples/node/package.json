@@ -1,0 +1,14 @@
+{
+  "name": "cognito-example-node",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node sign-in.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "amazon-cognito-identity-js": "^10.0.0"
+  }
+}

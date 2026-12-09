@@ -1,0 +1,193 @@
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+  schedule:
+    - cron: '0 7 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Node ${{ matrix.node }}
+    concurrency:
+      group: ci-build-${{ matrix.node }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Node ${{ matrix.node }}
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Check the packed artifact imports on every entry point
+        run: |
+          set -euo pipefail
+          npm pack --pack-destination /tmp
+          mkdir -p /tmp/consumer && cd /tmp/consumer
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund /tmp/amazon-cognito-identity-js-*.tgz
+          node --input-type=module -e "
+            import { CognitoAuth, createCognitoAuth, MRR_OPERATIONS } from 'amazon-cognito-identity-js';
+            import { CrossTabSync } from 'amazon-cognito-identity-js/browser';
+            import { CookieStorageAdapter, createCognitoServerAuth } from 'amazon-cognito-identity-js/server';
+            const exports = { CognitoAuth, createCognitoAuth, MRR_OPERATIONS, CrossTabSync, CookieStorageAdapter, createCognitoServerAuth };
+            for (const [name, value] of Object.entries(exports)) {
+              if (!value) throw new Error(name + ' is missing from the published package');
+            }
+          "
+          node -e "
+            const main = require('amazon-cognito-identity-js');
+            const server = require('amazon-cognito-identity-js/server');
+            if (!main.CognitoAuth || !server.CookieStorageAdapter) throw new Error('the CommonJS entry points are broken');
+          "
+
+  browser:
+    name: Browser tests
+    needs: build
+    if: github.event_name == 'merge_group' || github.event_name == 'schedule'
+    concurrency:
+      group: integration-user-pool
+      cancel-in-progress: false
+      queue: max
+    environment: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Node
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        env:
+          E2E_POOL: ${{ vars.E2E_POOL }}
+          E2E_CLIENT: ${{ vars.E2E_CLIENT }}
+          E2E_USER: ${{ vars.E2E_USER }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: npm run test:e2e
+
+  integration:
+    name: Integration tests
+    needs: build
+    if: github.event_name == 'merge_group' || github.event_name == 'schedule'
+    concurrency:
+      group: integration-user-pool
+      cancel-in-progress: false
+      queue: max
+    environment: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Node
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Integration tests
+        env:
+          E2E_POOL: ${{ vars.E2E_POOL }}
+          E2E_CLIENT: ${{ vars.E2E_CLIENT }}
+          E2E_SECRET_CLIENT: ${{ vars.E2E_SECRET_CLIENT }}
+          E2E_REPLICA_REGION: ${{ vars.E2E_REPLICA_REGION }}
+          E2E_USER: ${{ vars.E2E_USER }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_SECRET: ${{ secrets.E2E_SECRET }}
+          E2E_CODES_POOL: ${{ vars.E2E_CODES_POOL }}
+          E2E_CODES_CLIENT: ${{ vars.E2E_CODES_CLIENT }}
+          E2E_MAILBOX_USER: ${{ vars.E2E_MAILBOX_USER }}
+          E2E_MAILBOX_PASSWORD: ${{ secrets.E2E_MAILBOX_PASSWORD }}
+          E2E_DEVICES_POOL: ${{ vars.E2E_DEVICES_POOL }}
+          E2E_DEVICES_CLIENT: ${{ vars.E2E_DEVICES_CLIENT }}
+        run: npm run test:integ
+
+  apps:
+    name: Sample apps
+    needs: build
+    if: github.event_name == 'schedule'
+    concurrency:
+      group: integration-user-pool
+      cancel-in-progress: false
+      queue: max
+    environment: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Node
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/browser/package-lock.json
+            apps/server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the packed SDK into the sample apps
+        run: npm run apps:install
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Sample app tests
+        env:
+          E2E_POOL: ${{ vars.E2E_POOL }}
+          E2E_CLIENT: ${{ vars.E2E_CLIENT }}
+          E2E_SECRET_CLIENT: ${{ vars.E2E_SECRET_CLIENT }}
+          E2E_USER: ${{ vars.E2E_USER }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_SECRET: ${{ secrets.E2E_SECRET }}
+        run: npm run test:apps

@@ -1,0 +1,12 @@
+# Ignore the `build/` directory in the package root.
+/build
+
+# npm / tsup
+node_modules/
+dist/
+.next/
+.idea/
+
+# test output
+test-results/
+playwright-report/

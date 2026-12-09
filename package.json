@@ -1,0 +1,163 @@
+{
+  "name": "amazon-cognito-identity-js",
+  "version": "10.0.0",
+  "description": "Sign users in to Amazon Cognito user pools from browsers, servers and React Native, with SRP, passkeys, MFA, token refresh and cookie sessions.",
+  "license": "Apache-2.0",
+  "author": "Amazon Web Services",
+  "homepage": "https://aws.amazon.com/cognito/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aws/amazon-cognito-identity-js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/aws/amazon-cognito-identity-js/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./browser": {
+      "import": {
+        "types": "./dist/browser/index.d.ts",
+        "default": "./dist/browser/index.js"
+      },
+      "require": {
+        "types": "./dist/browser/index.d.cts",
+        "default": "./dist/browser/index.cjs"
+      }
+    },
+    "./server": {
+      "import": {
+        "types": "./dist/server/index.d.ts",
+        "default": "./dist/server/index.js"
+      },
+      "require": {
+        "types": "./dist/server/index.d.cts",
+        "default": "./dist/server/index.cjs"
+      }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "browser": [
+        "./dist/browser/index.d.ts"
+      ],
+      "server": [
+        "./dist/server/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "NOTICE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "prepack": "npm run build",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:integ": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.integ.config.mjs",
+    "test:e2e": "playwright test",
+    "test:apps": "playwright test -c playwright.apps.config.ts",
+    "apps:install": "bash apps/install.sh",
+    "changeset": "changeset",
+    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
+    "publish:latest": "changeset publish",
+    "publish:unstable": "cp .github/changeset-presets/bump-all-packages.md .changeset/ && changeset version --snapshot unstable-$(git rev-parse --short=7 HEAD) && changeset publish --tag unstable --no-git-tag",
+    "publish:preid": "./scripts/preid-env-vars-exist.sh && cp .github/changeset-presets/bump-all-packages.md .changeset/ && changeset version --snapshot \"${PREID}\"-$(git rev-parse --short=7 HEAD) && changeset publish --tag \"${PREID}\" --no-git-tag"
+  },
+  "jest": {
+    "preset": "ts-jest/presets/default-esm",
+    "testEnvironment": "node",
+    "setupFiles": [
+      "<rootDir>/test/setup.ts"
+    ],
+    "roots": [
+      "<rootDir>/test"
+    ],
+    "extensionsToTreatAsEsm": [
+      ".ts"
+    ],
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1"
+    },
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "useESM": true
+        }
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "^0.5.2",
+    "@changesets/cli": "^2.31.1",
+    "@eslint/js": "^9.12.0",
+    "@playwright/test": "^1.65.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.5",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.12.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.1.0",
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0",
+    "typescript-eslint": "^8.8.0"
+  },
+  "dependencies": {
+    "@aws-crypto/sha256-js": "^5.2.0",
+    "aws-jwt-verify": "^5.2.1"
+  },
+  "keywords": [
+    "aws",
+    "amazon",
+    "cognito",
+    "authentication",
+    "srp",
+    "passkey",
+    "webauthn",
+    "totp",
+    "mfa",
+    "amazon-cognito",
+    "cognito-user-pool",
+    "user-pool",
+    "auth",
+    "sign-in",
+    "login",
+    "jwt",
+    "session",
+    "cookies",
+    "server-side",
+    "ssr",
+    "nextjs",
+    "react",
+    "react-native",
+    "browser"
+  ],
+  "overrides": {
+    "tsup": {
+      "esbuild": "$esbuild"
+    },
+    "glob": "^15.0.2",
+    "test-exclude": {
+      "minimatch": "^11.0.11"
+    }
+  }
+}

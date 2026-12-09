@@ -1,0 +1,31 @@
+name: Release Unstable
+
+permissions:
+  contents: write
+
+on:
+  workflow_call:
+
+jobs:
+  unstable-release:
+    runs-on: ubuntu-latest
+    if: github.repository == 'aws/amazon-cognito-identity-js'
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup node and build the repository
+        uses: ./.github/actions/node-and-build
+
+      - name: Ensure npm supports trusted publishing
+        uses: ./.github/actions/ensure-npm-trusted-publishing
+
+      - name: Publish to @unstable
+        run: npm run publish:unstable
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

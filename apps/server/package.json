@@ -1,0 +1,14 @@
+{
+  "name": "v10-sample-server-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build --webpack",
+    "start": "next start --hostname 127.0.0.1 --port 4174"
+  },
+  "dependencies": {
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

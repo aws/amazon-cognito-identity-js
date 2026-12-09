@@ -1,0 +1,16 @@
+{
+  "name": "cognito-example-express",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "amazon-cognito-identity-js": "^10.0.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5"
+  }
+}

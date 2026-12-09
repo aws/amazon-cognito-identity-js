@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Cognito browser example</title>
+  </head>
+  <body>
+    <section id="signed-out" hidden>
+      <h1>Sign in</h1>
+      <form id="sign-in">
+        <input name="username" placeholder="Username" autocomplete="username webauthn" required>
+        <input name="password" type="password" placeholder="Password" autocomplete="current-password">
+        <button>Sign in with password</button>
+        <button type="button" id="passkey-sign-in">Sign in with a passkey</button>
+      </form>
+    </section>
+
+    <section id="next-step" hidden>
+      <h1 id="step-name"></h1>
+      <p id="step-detail"></p>
+      <form id="answer">
+        <input name="answer" autocomplete="one-time-code" required>
+        <button>Continue</button>
+      </form>
+    </section>
+
+    <section id="signed-in" hidden>
+      <h1 id="greeting"></h1>
+      <p id="expiry"></p>
+      <button id="add-passkey">Add a passkey</button>
+      <button id="sign-out">Sign out</button>
+      <p>Open this page in a second tab: signing in or out here updates that tab too.</p>
+    </section>
+
+    <p id="message" role="alert"></p>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

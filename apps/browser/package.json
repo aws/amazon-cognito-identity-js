@@ -1,0 +1,12 @@
+{
+  "name": "v10-sample-browser-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  }
+}

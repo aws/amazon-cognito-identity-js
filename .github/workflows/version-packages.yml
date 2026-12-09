@@ -1,0 +1,55 @@
+name: Version Packages
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  version:
+    if: github.repository == 'aws/amazon-cognito-identity-js'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check for changesets
+        id: has-changesets
+        uses: ./.github/actions/has-changesets
+
+      - name: Create GitHub App token
+        if: steps.has-changesets.outputs.has-changesets == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Setup Node.js
+        if: steps.has-changesets.outputs.has-changesets == 'true'
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.has-changesets.outputs.has-changesets == 'true'
+        run: npm ci
+
+      - name: Create Version Packages PR
+        if: steps.has-changesets.outputs.has-changesets == 'true'
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          version: npm run version-packages
+          commit: "chore(release): Version packages"
+          title: 'Version Packages (${{ github.ref_name }})'
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}

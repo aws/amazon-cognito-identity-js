@@ -1,0 +1,16 @@
+name: Set Node and Build
+description: Installs dependencies and builds the package
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+      with:
+        node-version: 24
+        cache: npm
+    - name: Install
+      shell: bash
+      run: npm ci
+    - name: Build package
+      shell: bash
+      run: npm run build

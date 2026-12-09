@@ -1,0 +1,8 @@
+{
+  "name": "v10-sdk-integ-mailbox",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-crypto/client-node": "^4.2.1"
+  }
+}

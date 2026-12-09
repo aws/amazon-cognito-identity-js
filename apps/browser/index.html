@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Sample browser app</title>
+  </head>
+  <body>
+    <p id="status">Loading</p>
+    <p id="error"></p>
+    <form id="sign-in-form" hidden>
+      <input id="username" name="username" autocomplete="username">
+      <input id="password" name="password" type="password" autocomplete="current-password">
+      <button id="sign-in" type="submit">Sign in</button>
+    </form>
+    <section id="session" hidden>
+      <p id="token"></p>
+      <button id="refresh" type="button">Refresh tokens</button>
+      <button id="sign-out" type="button">Sign out</button>
+    </section>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
