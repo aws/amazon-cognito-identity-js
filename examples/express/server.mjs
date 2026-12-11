@@ -73,8 +73,12 @@ app.use((_req, res, next) => {
 app.get('/', async (req, res) => {
   const storage = storageFor(req);
   const auth = serverAuth.forRequest(storage);
-  const { tokens } = await auth.fetchAuthSession();
-  res.append('Set-Cookie', storage.getSetCookieHeaders());
+  let tokens;
+  try {
+    ({ tokens } = await auth.fetchAuthSession());
+  } finally {
+    res.append('Set-Cookie', storage.getSetCookieHeaders());
+  }
   if (!tokens) return res.redirect(303, '/login');
 
   const { username } = await auth.getCurrentUser();

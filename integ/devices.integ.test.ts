@@ -41,10 +41,8 @@ describe('remembered devices against a real user pool', () => {
 
   test('a device Cognito has forgotten is dropped, the sign-in continues, and deleteUser removes the new device', async () => {
     const setup = await auth.signIn({ username: user.username, password: user.password });
-    expect(setup.nextStep).toEqual({ signInStep: 'CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION', allowedMFATypes: ['TOTP'] });
-    const totp = await auth.confirmSignIn({ challengeResponse: 'TOTP' });
-    if (totp.nextStep.signInStep !== 'CONTINUE_SIGN_IN_WITH_TOTP_SETUP') throw new Error(`unexpected step ${totp.nextStep.signInStep}`);
-    nextCode = codeMinter(totp.nextStep.totpSetupDetails.sharedSecret);
+    if (setup.nextStep.signInStep !== 'CONTINUE_SIGN_IN_WITH_TOTP_SETUP') throw new Error(`unexpected step ${setup.nextStep.signInStep}`);
+    nextCode = codeMinter(setup.nextStep.totpSetupDetails.sharedSecret);
     expect(await auth.confirmSignIn({ challengeResponse: await nextCode() })).toEqual({ isSignedIn: true, nextStep: { signInStep: 'DONE' } });
 
     const forgotten = store.data.get(deviceKeyName());

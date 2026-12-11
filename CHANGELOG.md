@@ -1,5 +1,12 @@
 # Change Log
 
+## 10.0.2
+
+### Patch Changes
+
+- MFA setup at sign-in matches Amplify JS v6. When the user can set up only one method, `signIn` now returns that method's setup step directly (`CONTINUE_SIGN_IN_WITH_TOTP_SETUP` or `CONTINUE_SIGN_IN_WITH_EMAIL_SETUP`) instead of `CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION`. When no method can be set up during sign-in, for example SMS only, `signIn` throws `SignInException` instead of returning an empty list.
+- README: every sign-in step and how to answer it, verifying bearer tokens with `aws-jwt-verify`, app clients without a secret for browser apps, and when `fetchAuthSession` throws on a server. The Express example sends cookies even when `fetchAuthSession` throws.
+
 ## 10.0.1
 
 ### Patch Changes
