@@ -1,5 +1,11 @@
 # Change Log
 
+## 10.0.1
+
+### Patch Changes
+
+- React Native: `buffer` is now installed with the SDK, so apps no longer need to add it themselves.
+
 ## 10.0.0
 
 Version 10, a rewrite with no dependency on the AWS SDK or on Amplify. It runs on `fetch` and

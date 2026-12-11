@@ -76,7 +76,7 @@ describe('edge-safe sources', () => {
       [...readFileSync(file, 'utf8').matchAll(/^(?:import|export|\})[^'"\n]*?from\s+['"]([^./'"][^'"]*)['"]/gm)]
         .map(([, specifier]) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/'))));
     expect([...imported].sort()).toEqual(['@aws-crypto/sha256-js', 'aws-jwt-verify']);
-    expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([...imported].sort());
+    expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([...imported, 'buffer'].sort());
   });
 
   test('no Buffer anywhere in src, so browsers and React Native need no polyfill', () => {
