@@ -76,7 +76,7 @@ password, so `confirmSignUp` in a later request returns `DONE` and the app calls
 If the page loads Cognito's threat protection script, the SDK sends the data it collects with sign-in, sign-up
 and password reset requests.
 
-For complete apps, see [examples](./examples): a Node script, an Express server with cookie sessions, and a browser
+For complete apps, see [examples](https://github.com/aws/amazon-cognito-identity-js/tree/main/examples): a Node script, an Express server with cookie sessions, and a browser
 page with passkeys.
 
 ### Multi-step sign-in
@@ -105,6 +105,28 @@ if (!out.isSignedIn) {
   }
 }
 ```
+
+Every step `signIn` and `confirmSignIn` can return, and how to answer it:
+
+| `signInStep` | How to answer |
+|---|---|
+| `DONE` | Nothing. The user is signed in. |
+| `CONFIRM_SIGN_IN_WITH_TOTP_CODE` | `confirmSignIn({ challengeResponse: code })` with the code from the authenticator app. |
+| `CONFIRM_SIGN_IN_WITH_SMS_CODE`, `CONFIRM_SIGN_IN_WITH_EMAIL_CODE` | `confirmSignIn({ challengeResponse: code })`. `nextStep.codeDeliveryDetails` says where the code was sent. |
+| `CONFIRM_SIGN_IN_WITH_PASSWORD` | `confirmSignIn({ challengeResponse: password })`. |
+| `CONFIRM_SIGN_IN_WITH_CUSTOM_CHALLENGE` | `confirmSignIn({ challengeResponse: answer })`. `nextStep.additionalInfo` holds the challenge parameters from your Lambda trigger. |
+| `CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED` | `confirmSignIn({ challengeResponse: newPassword, options: { userAttributes } })`, with a value for each name in `nextStep.missingAttributes`. |
+| `CONTINUE_SIGN_IN_WITH_MFA_SELECTION` | `confirmSignIn({ challengeResponse: 'TOTP' })`, or another method from `nextStep.allowedMFATypes`. |
+| `CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION` | `confirmSignIn({ challengeResponse: 'TOTP' })` or `'EMAIL'`. Returned only when the user can set up both. |
+| `CONTINUE_SIGN_IN_WITH_TOTP_SETUP` | Show `nextStep.totpSetupDetails.getSetupUri('My App')` as a QR code, or show `sharedSecret`, then `confirmSignIn({ challengeResponse: code })`. |
+| `CONTINUE_SIGN_IN_WITH_EMAIL_SETUP` | `confirmSignIn({ challengeResponse: emailAddress })`, then answer the emailed code. |
+| `CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION` | `confirmSignIn({ challengeResponse: factor })` with one of `nextStep.availableFactors`. |
+| `CONFIRM_SIGN_UP` | The account was never confirmed, and signing in doesn't send a code. Call `resendSignUpCode({ username })` and `confirmSignUp`, then sign in again. |
+| `RESET_PASSWORD` | An admin reset the password. Call `resetPassword` and `confirmResetPassword`, then sign in again. |
+
+When a user pool requires MFA and the user hasn't set it up, `signIn` returns the setup step for the one method
+the user can set up, or `CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION` when both TOTP and email are possible. SMS
+can't be set up during sign-in, so if it's the only method, `signIn` throws `SignInException`.
 
 To choose a factor up front, use `authFlowType: 'USER_AUTH'` with `preferredChallenge`, for example
 `'WEB_AUTHN'`, `'EMAIL_OTP'` or `'PASSWORD'`.
@@ -139,6 +161,10 @@ endpoint: (region) => `https://cognito-proxy.example.com/${region}`,
 
 `clientSecret` is not accepted here, because a secret in browser code is visible to everyone who loads the page.
 Pass it to the server entry instead. `CognitoAuth` throws if you try.
+
+In a browser, use an app client created without a client secret. If the app client has one, Cognito rejects
+sign-in, sign-up and password reset with `NotAuthorizedException` ("configured with secret but SECRET_HASH was
+not received").
 
 ## Sessions and token refresh
 
@@ -350,21 +376,28 @@ app.get('/', async (req, res) => {
   storage.loadFromRequest(req.headers.cookie ?? '');
   const auth = serverAuth.forRequest(storage);
 
-  const { tokens } = await auth.fetchAuthSession();
-  res.append('Set-Cookie', storage.getSetCookieHeaders()); // refreshed tokens, or expired cookies for an ended session
+  let tokens;
+  try {
+    ({ tokens } = await auth.fetchAuthSession());
+  } finally {
+    res.append('Set-Cookie', storage.getSetCookieHeaders()); // refreshed tokens, or expired cookies for an ended session
+  }
   if (!tokens) return res.redirect('/login');
 
   res.send(`Hello ${(await auth.getCurrentUser()).username}`);
 });
 ```
 
-Send the cookies on every response, including the redirect to `/login`. When a refresh fails because the session
+Send the cookies on every response, including the redirect to `/login` and errors. When a refresh fails because the session
 ended, the SDK expires the session cookies, and the browser only drops them if that response reaches it. Use
 `res.append`, not `res.setHeader`, so the SDK's cookies don't replace other `Set-Cookie` headers on the response.
 With a web `Response`, call `headers.append('Set-Cookie', value)` for each string.
 
 `fetchAuthSession` returns no tokens when there is no session, when a cookie fails verification, and when
-Cognito rejects the refresh token, so the one `if (!tokens)` check covers all three.
+Cognito rejects the refresh token with `NotAuthorizedException`. When the refresh token is rejected for another
+reason, such as `TokenRevokedException` or `UserNotFoundException`, or the tokens have expired and there is no
+refresh token, it clears the session and throws. That's why the example sends the cookies in `finally`: the
+expired cookies still reach the browser.
 
 `forRequest(storage)` is required. The shared instance throws if you call an operation on it directly, so one
 request's session can't leak into another's.
@@ -405,6 +438,29 @@ the default Cognito issuer are accepted either way.
 A token that fails verification reads as **no session**. The SDK doesn't throw, so a forged cookie looks like
 "not signed in" rather than a server error. A token that is correctly signed but expired is still returned,
 because the SDK needs it to refresh the session. The server judges expiry by its own clock.
+
+### Bearer tokens from a browser app
+
+If a browser app signs in with `CognitoAuth` and sends the access token to your API in an `Authorization`
+header, verify it with [`aws-jwt-verify`](https://github.com/awslabs/aws-jwt-verify) (`npm install aws-jwt-verify`),
+which checks the signature, issuer, client ID, token use and expiry:
+
+```ts
+import { CognitoJwtVerifier } from 'aws-jwt-verify';
+
+const verifier = CognitoJwtVerifier.create({ userPoolId: 'us-east-1_abcdefghi', clientId, tokenUse: 'access' });
+
+app.use('/api', async (req, res, next) => {
+  try {
+    res.locals.user = await verifier.verify(req.headers.authorization?.replace(/^Bearer /, '') ?? '');
+    next();
+  } catch {
+    res.status(401).end();
+  }
+});
+```
+
+Like any local JWT check, this accepts a token after sign-out until it expires. See [Signing out](#signing-out).
 
 ### Cookies and other session stores
 
@@ -506,7 +562,7 @@ factors.
 
 ```ts
 const { sharedSecret, getSetupUri } = await auth.setUpTOTP();
-const uri = getSetupUri('My App');                   // show it as a QR code; the account name defaults to the username
+const uri = getSetupUri('My App').toString();        // a URL; show it as a QR code. The account name defaults to the username
 
 await auth.verifyTOTPSetup({ code: '123456', options: { friendlyDeviceName: 'phone' } });
 await auth.updateMFAPreference({ totp: 'PREFERRED' });

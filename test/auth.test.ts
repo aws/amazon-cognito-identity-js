@@ -2328,8 +2328,8 @@ describe('CognitoAuth MFA setup at sign-in', () => {
     });
     const auth = new CognitoAuth(CONFIG, memStore());
 
-    await auth.signIn({ username: 'bob', password: 'pw', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
-    await auth.confirmSignIn({ challengeResponse: 'TOTP' });
+    const setup = await auth.signIn({ username: 'bob', password: 'pw', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+    expect(setup.nextStep.signInStep).toBe('CONTINUE_SIGN_IN_WITH_TOTP_SETUP');
     const done = await auth.confirmSignIn({ challengeResponse: '123456', options: { friendlyDeviceName: 'phone', clientMetadata: { app: 'web' } } });
 
     expect(done).toEqual({ isSignedIn: true, nextStep: { signInStep: 'DONE' } });
@@ -2338,6 +2338,58 @@ describe('CognitoAuth MFA setup at sign-in', () => {
     const respond = bodies.find((b) => b.target === 'RespondToAuthChallenge')?.body;
     expect(respond?.ChallengeName).toBe('MFA_SETUP');
     expect(respond?.ClientMetadata).toEqual({ app: 'web' });
+  });
+});
+
+describe('CognitoAuth MFA setup with one method', () => {
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  const setupChallenge = (canSetup: string) => ({
+    ChallengeName: 'MFA_SETUP',
+    Session: 'sess-1',
+    ChallengeParameters: { USERNAME: 'bob', MFAS_CAN_SETUP: canSetup },
+  });
+
+  test.each([
+    ['TOTP only', '["SOFTWARE_TOKEN_MFA"]'],
+    ['SMS and TOTP', '["SMS_MFA","SOFTWARE_TOKEN_MFA"]'],
+  ])('%s starts TOTP setup without a picker', async (_label, canSetup) => {
+    const fetchMock = mockFetch({
+      InitiateAuth: () => setupChallenge(canSetup),
+      AssociateSoftwareToken: () => ({ SecretCode: 'SECRET', Session: 'sess-2' }),
+    });
+    const auth = new CognitoAuth(CONFIG, memStore());
+
+    const out = await auth.signIn({ username: 'bob', password: 'pw', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+
+    if (out.nextStep.signInStep !== 'CONTINUE_SIGN_IN_WITH_TOTP_SETUP') throw new Error(`unexpected step ${out.nextStep.signInStep}`);
+    expect(out.nextStep.totpSetupDetails.sharedSecret).toBe('SECRET');
+    expect(sentBodies(fetchMock).find((b) => b.target === 'AssociateSoftwareToken')?.body).toEqual({ Session: 'sess-1' });
+  });
+
+  test('email only starts email setup without a picker or a network call', async () => {
+    const fetchMock = mockFetch({
+      InitiateAuth: () => setupChallenge('["EMAIL_OTP"]'),
+      RespondToAuthChallenge: () => ({ AuthenticationResult: tokenResult() }),
+    });
+    const auth = new CognitoAuth(CONFIG, memStore());
+
+    const out = await auth.signIn({ username: 'bob', password: 'pw', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+    expect(out).toEqual({ isSignedIn: false, nextStep: { signInStep: 'CONTINUE_SIGN_IN_WITH_EMAIL_SETUP' } });
+    expect(fetchMock.mock.calls).toHaveLength(1);
+
+    const done = await auth.confirmSignIn({ challengeResponse: 'bob@example.com' });
+    expect(done).toEqual({ isSignedIn: true, nextStep: { signInStep: 'DONE' } });
+    expect(sentBodies(fetchMock).find((b) => b.target === 'RespondToAuthChallenge')?.body.ChallengeResponses).toEqual({ USERNAME: 'bob', EMAIL: 'bob@example.com' });
+  });
+
+  test('no method that can be set up during sign-in throws and leaves no sign-in pending', async () => {
+    mockFetch({ InitiateAuth: () => setupChallenge('["SMS_MFA"]') });
+    const auth = new CognitoAuth(CONFIG, memStore());
+
+    await expect(auth.signIn({ username: 'bob', password: 'pw', options: { authFlowType: 'USER_PASSWORD_AUTH' } }))
+      .rejects.toMatchObject({ name: 'SignInException', message: 'Cannot initiate MFA setup from available types: SMS' });
+    await expect(auth.confirmSignIn({ challengeResponse: 'TOTP' })).rejects.toMatchObject({ name: 'SignInException', recoverySuggestion: expect.stringContaining('Call signIn first') });
   });
 });
 
@@ -3683,6 +3735,10 @@ describe('CognitoAuth configuration', () => {
     ['an SRP sign-in without a password', 'EmptySignInPassword', "preferredChallenge such as 'EMAIL_OTP'", () => new CognitoAuth(CONFIG, memStore(), false).signIn({ username: 'bob' })],
     ['fetchUserAttributes while signed out', 'UserUnAuthenticatedException', 'Sign in before calling this API again.', () => new CognitoAuth(CONFIG, memStore(), false).fetchUserAttributes()],
     ['decodeJWT of a string that is not a JWT', 'InvalidTokenException', 'tokens.accessToken.toString()', () => decodeJWT('not-a-jwt')],
+    ['MFA setup with no method that can be set up during sign-in', 'SignInException', 'Allow TOTP or email MFA', () => {
+      (global as unknown as { fetch: unknown }).fetch = jest.fn(async () => new Response(JSON.stringify({ ChallengeName: 'MFA_SETUP', Session: 's', ChallengeParameters: { USERNAME: 'bob', MFAS_CAN_SETUP: '["SMS_MFA"]' } }), { status: 200 }));
+      return new CognitoAuth(CONFIG, memStore(), false).signIn({ username: 'bob', password: 'pw', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+    }],
   ])('%s throws a CognitoAuthError named %s that says how to fix it', async (_label, name, suggestion, run: () => unknown) => {
     const error = await Promise.resolve().then(run).then(() => undefined, (err: unknown) => err);
     expect(error).toBeInstanceOf(CognitoAuthError);

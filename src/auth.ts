@@ -608,27 +608,8 @@ export class CognitoAuth {
       }
       case 'MFA_SETUP': {
         // user selected MFA challenge
-        if (input.challengeResponse === 'TOTP') {
-          const response = await this.call<Record<string, unknown>>(this.flowEndpoint, {
-            operation: 'AssociateSoftwareToken',
-            body: { Session: this.pendingSession },
-          });
-          this.pendingSession = (response['Session'] as string) ?? this.pendingSession;
-          this.pendingChallenge = 'TOTP_SETUP';
-          this.persistPendingState();
-          return {
-            isSignedIn: false,
-            nextStep: {
-              signInStep: 'CONTINUE_SIGN_IN_WITH_TOTP_SETUP',
-              totpSetupDetails: totpSetupDetails(response['SecretCode'] as string, this.pendingUsername ?? undefined),
-            },
-          };
-        }
-        if (input.challengeResponse === 'EMAIL') {
-          this.pendingChallenge = 'EMAIL_SETUP';
-          this.persistPendingState();
-          return { isSignedIn: false, nextStep: { signInStep: 'CONTINUE_SIGN_IN_WITH_EMAIL_SETUP' } };
-        }
+        if (input.challengeResponse === 'TOTP') return this.startTotpSetup();
+        if (input.challengeResponse === 'EMAIL') return this.startEmailSetup();
         throw sdkError(`MFA setup type ${input.challengeResponse} not yet supported`, 'SignInException', "Answer with 'TOTP' or 'EMAIL', whichever nextStep.allowedMFATypes lists.");
       }
       case 'TOTP_SETUP': {
@@ -1366,6 +1347,29 @@ export class CognitoAuth {
     return true;
   }
 
+  private async startTotpSetup(): Promise<SignInOutput> {
+    const response = await this.call<Record<string, unknown>>(this.flowEndpoint, {
+      operation: 'AssociateSoftwareToken',
+      body: { Session: this.pendingSession },
+    });
+    this.pendingSession = (response['Session'] as string) ?? this.pendingSession;
+    this.pendingChallenge = 'TOTP_SETUP';
+    this.persistPendingState();
+    return {
+      isSignedIn: false,
+      nextStep: {
+        signInStep: 'CONTINUE_SIGN_IN_WITH_TOTP_SETUP',
+        totpSetupDetails: totpSetupDetails(response['SecretCode'] as string, this.pendingUsername ?? undefined),
+      },
+    };
+  }
+
+  private startEmailSetup(): SignInOutput {
+    this.pendingChallenge = 'EMAIL_SETUP';
+    this.persistPendingState();
+    return { isSignedIn: false, nextStep: { signInStep: 'CONTINUE_SIGN_IN_WITH_EMAIL_SETUP' } };
+  }
+
   private async handleChallenge(response: Record<string, unknown>, clientMetadata: ClientMetadata | undefined): Promise<SignInOutput> {
     const challengeName = response['ChallengeName'] as string;
     const params = (response['ChallengeParameters'] ?? {}) as Record<string, string>;
@@ -1510,13 +1514,21 @@ export class CognitoAuth {
           if (s === 'EMAIL_OTP') return 'EMAIL';
           return s as MFAType;
         };
-        return {
-          isSignedIn: false,
-          nextStep: {
-            signInStep: 'CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION',
-            allowedMFATypes: canSetup.map(mapType).filter((type) => type === 'TOTP' || type === 'EMAIL'),
-          },
-        };
+        const offered = canSetup.map(mapType);
+        const allowed = offered.filter((type) => type === 'TOTP' || type === 'EMAIL');
+        if (allowed.includes('TOTP') && allowed.includes('EMAIL')) {
+          return {
+            isSignedIn: false,
+            nextStep: {
+              signInStep: 'CONTINUE_SIGN_IN_WITH_MFA_SETUP_SELECTION',
+              allowedMFATypes: allowed,
+            },
+          };
+        }
+        if (allowed.includes('EMAIL')) return this.startEmailSetup();
+        if (allowed.includes('TOTP')) return this.startTotpSetup();
+        this.clearPendingChallenge();
+        throw sdkError(`Cannot initiate MFA setup from available types: ${offered.join(', ')}`, 'SignInException', 'Allow TOTP or email MFA in the user pool, so users can set up MFA during sign-in.');
       }
       default:
         this.clearPendingChallenge();
