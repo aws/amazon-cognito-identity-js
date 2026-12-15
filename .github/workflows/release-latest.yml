@@ -27,6 +27,7 @@ jobs:
 
   publish:
     runs-on: ubuntu-latest
+    environment: npm-publish
     needs: [setup, release-verification]
     if: github.repository == 'aws/amazon-cognito-identity-js' && needs.setup.outputs.has-changesets != 'true'
     permissions:

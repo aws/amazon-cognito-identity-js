@@ -9,7 +9,6 @@ on:
   push:
     branches:
       - main
-      - feat/preid/whatever
 
 jobs:
   latest:
@@ -26,12 +25,4 @@ jobs:
       group: release-unstable-${{ github.ref }}
       cancel-in-progress: true
     uses: ./.github/workflows/release-unstable.yml
-    secrets: inherit
-
-  preid:
-    if: startsWith(github.ref_name, 'feat/')
-    concurrency:
-      group: release-preid-${{ github.ref }}
-      cancel-in-progress: true
-    uses: ./.github/workflows/release-preid.yml
     secrets: inherit
