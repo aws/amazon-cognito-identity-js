@@ -1,5 +1,12 @@
 # Change Log
 
+## 10.0.3
+
+### Patch Changes
+
+- SRP sign-in calculates `A` once instead of twice, so password sign-in does less work.
+- `confirmSignUp` sends the session that `signUp` returned, for up to 15 minutes. The session is kept in sessionStorage in a browser and in the request storage on a server, so it also works after a page load or in a later request.
+
 ## 10.0.2
 
 ### Patch Changes

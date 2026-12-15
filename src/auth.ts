@@ -123,6 +123,7 @@ export class CognitoAuth {
   private readonly listeners = new Set<(payload: AuthEvent) => void>();
   private pendingStore: PendingStateStore = processPendingStore;
   private autoSignInStore: PendingStateStore | null = null;
+  private signUpStore: PendingStateStore = processPendingStore;
   private autoSignInSaved = false;
   protected secretHasher?: (username: string) => Promise<string>;
   protected clientSecret?: () => Promise<string>;
@@ -176,6 +177,7 @@ export class CognitoAuth {
     const auth = this.withStorage(storage);
     auth.pendingStore = requestPendingStore(storage, 'signInState');
     auth.autoSignInStore = requestPendingStore(storage, 'autoSignInState');
+    auth.signUpStore = requestPendingStore(storage, 'signUpState');
     return auth;
   }
 
@@ -186,9 +188,10 @@ export class CognitoAuth {
     } catch (err) {
       await this.pendingStore.flush().catch(() => undefined);
       await this.autoSignInStore?.flush().catch(() => undefined);
+      await this.signUpStore.flush().catch(() => undefined);
       throw err;
     }
-    const flushed = await Promise.allSettled([this.pendingStore.flush(), this.autoSignInStore?.flush()]);
+    const flushed = await Promise.allSettled([this.pendingStore.flush(), this.autoSignInStore?.flush(), this.signUpStore.flush()]);
     const failed = flushed.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
     if (failed) throw failed.reason;
     return result;
@@ -724,6 +727,7 @@ export class CognitoAuth {
       });
     });
 
+    this.saveSignUpSession(input.username, response['Session']);
     this.resetAutoSignIn();
     const autoSignIn = input.options?.autoSignIn;
     if (autoSignIn) {
@@ -770,6 +774,7 @@ export class CognitoAuth {
 
   private async runConfirmSignUp(input: ConfirmSignUpInput): Promise<SignUpOutput> {
     if (!this.autoSignInInput) await this.loadAutoSignIn();
+    const signUpSession = await this.loadSignUpSession(input.username);
     let confirmEndpoint = this.endpoint;
     const response = await this.withEndpoint('confirmSignUp', (endpoint) => {
       confirmEndpoint = endpoint;
@@ -781,9 +786,11 @@ export class CognitoAuth {
           ConfirmationCode: input.confirmationCode,
           ForceAliasCreation: input.options?.forceAliasCreation ?? false,
           ClientMetadata: input.options?.clientMetadata,
+          Session: signUpSession,
         },
       });
     });
+    if (signUpSession) this.signUpStore.remove(this.signUpStateKey);
 
     if (!this.autoSignInInput || this.autoSignInInput.username !== input.username) {
       this.clearAutoSignIn();
@@ -887,6 +894,34 @@ export class CognitoAuth {
       this.autoSignInReady = saved.ready === true;
     } catch {
       this.clearAutoSignIn();
+    }
+  }
+
+  private get signUpStateKey(): string {
+    return `CognitoSignUpState.${this.config.clientId}`;
+  }
+
+  private saveSignUpSession(username: string, session: unknown): void {
+    if (typeof session === 'string' && session) {
+      this.signUpStore.set(this.signUpStateKey, JSON.stringify({ username, session, expiresAt: Date.now() + SIGN_UP_SESSION_TTL_MS }));
+    } else {
+      this.signUpStore.remove(this.signUpStateKey);
+    }
+  }
+
+  private async loadSignUpSession(username: string): Promise<string | undefined> {
+    const raw = await this.signUpStore.get(this.signUpStateKey);
+    if (!raw) return undefined;
+    try {
+      const saved = JSON.parse(raw) as { username?: unknown; session?: unknown; expiresAt?: unknown };
+      if (typeof saved.expiresAt !== 'number' || Date.now() >= saved.expiresAt || typeof saved.session !== 'string') {
+        this.signUpStore.remove(this.signUpStateKey);
+        return undefined;
+      }
+      return saved.username === username ? saved.session : undefined;
+    } catch {
+      this.signUpStore.remove(this.signUpStateKey);
+      return undefined;
     }
   }
 
@@ -2177,6 +2212,7 @@ interface RefreshSnapshot {
 
 const SIGN_IN_STATE_TTL_MS = 3 * 60 * 1000;
 const AUTO_SIGN_IN_TTL_MS = 3 * 60 * 1000;
+const SIGN_UP_SESSION_TTL_MS = 15 * 60 * 1000;
 
 const AUTO_SIGN_IN_STATE_KEY = 'autoSignInState';
 

@@ -1990,6 +1990,60 @@ describe('CognitoAuth sign-up', () => {
       jest.useRealTimers();
     }
   });
+  test('confirmSignUp sends the Session from signUp, also from a new instance, and only once', async () => {
+    const fetchMock = mockFetch({
+      SignUp: () => ({ UserConfirmed: false, UserSub: 'sub-1', Session: 'signup-session' }),
+      ConfirmSignUp: () => ({}),
+    });
+    await new CognitoAuth(CONFIG, memStore()).signUp({ username: 'bob', password: 'pw' });
+
+    const auth = new CognitoAuth(CONFIG, memStore());
+    await auth.confirmSignUp({ username: 'bob', confirmationCode: '123456' });
+    await auth.confirmSignUp({ username: 'bob', confirmationCode: '123456' });
+
+    expect(sentBodies(fetchMock).map((call) => call.body.Session)).toEqual([undefined, 'signup-session', undefined]);
+  });
+
+  test('confirmSignUp keeps the Session after a wrong code, so the next attempt still sends it', async () => {
+    let attempts = 0;
+    const fetchMock = jest.fn(async (_url: string, init: RequestInit) => {
+      const target = (init.headers as Record<string, string>)['X-Amz-Target'].split('.')[1];
+      if (target === 'SignUp') return fakeResponse(200, { UserConfirmed: false, UserSub: 'sub-1', Session: 'signup-session' });
+      attempts += 1;
+      return attempts === 1
+        ? fakeResponse(400, { __type: 'CodeMismatchException', message: 'Invalid verification code provided, please try again.' })
+        : fakeResponse(200, {});
+    });
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+    const auth = new CognitoAuth(CONFIG, memStore());
+    await auth.signUp({ username: 'bob', password: 'pw' });
+
+    await expect(auth.confirmSignUp({ username: 'bob', confirmationCode: '000000' })).rejects.toThrow('Invalid verification code');
+    await auth.confirmSignUp({ username: 'bob', confirmationCode: '123456' });
+
+    expect(sentBodies(fetchMock).slice(1).map((call) => call.body.Session)).toEqual(['signup-session', 'signup-session']);
+  });
+
+  test.each<[string, Record<string, unknown>, string, number]>([
+    ['signUp returned no Session', { UserConfirmed: false, UserSub: 'sub-1' }, 'bob', 0],
+    ['the code is for a different user', { UserConfirmed: false, UserSub: 'sub-1', Session: 'signup-session' }, 'alice', 0],
+    ['the Session is older than 15 minutes', { UserConfirmed: false, UserSub: 'sub-1', Session: 'signup-session' }, 'bob', 15 * 60 * 1000],
+  ])('confirmSignUp sends no Session when %s', async (_name, signUpResponse, confirmUsername, elapsedMs) => {
+    jest.useFakeTimers();
+    try {
+      const fetchMock = mockFetch({ SignUp: () => signUpResponse, ConfirmSignUp: () => ({}) });
+      const auth = new CognitoAuth(CONFIG, memStore());
+      await auth.signUp({ username: 'bob', password: 'pw' });
+      jest.advanceTimersByTime(elapsedMs);
+
+      await auth.confirmSignUp({ username: confirmUsername, confirmationCode: '123456' });
+
+      expect(sentBodies(fetchMock)[1]).toMatchObject({ target: 'ConfirmSignUp', body: { Username: confirmUsername } });
+      expect(sentBodies(fetchMock)[1].body).not.toHaveProperty('Session');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('signIn', () => {
