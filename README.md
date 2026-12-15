@@ -73,6 +73,9 @@ the request's storage. The SDK does that only for `autoSignIn: { authFlowType: '
 with the session Cognito returns and needs no password. With the other flows it would have to store the
 password, so `confirmSignUp` in a later request returns `DONE` and the app calls `signIn`.
 
+`signUp` keeps the session Cognito returns for up to 15 minutes, and `confirmSignUp` sends it. In a browser it
+is kept in sessionStorage, and on a server in the request's storage.
+
 If the page loads Cognito's threat protection script, the SDK sends the data it collects with sign-in, sign-up
 and password reset requests.
 

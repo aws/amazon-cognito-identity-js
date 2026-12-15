@@ -187,6 +187,7 @@ describe('server: auto sign-in across requests', () => {
   }
 
   const AUTO_COOKIE = 'CognitoAuth.client1.autoSignInState';
+  const SIGN_UP_COOKIE = 'CognitoAuth.client1.signUpState';
 
   test('a USER_AUTH auto sign-in finishes in a later request with the Session from ConfirmSignUp', async () => {
     const client = browser();
@@ -199,6 +200,17 @@ describe('server: auto sign-in across requests', () => {
     expect(signIn).toEqual({ isSignedIn: true, nextStep: { signInStep: 'DONE' } });
     expect(sent[2]).toMatchObject({ target: 'InitiateAuth', body: { AuthFlow: 'USER_AUTH', Session: 'confirm-session', AuthParameters: { USERNAME: 'alice' } } });
     expect([...client.jar.keys()]).not.toContain(AUTO_COOKIE);
+  });
+
+  test('confirmSignUp in a later request sends the Session that signUp returned', async () => {
+    const client = browser();
+    await inRequest(client, (auth) => auth.signUp({ username: 'alice', password: 'Secret-Passw0rd!' }));
+    expect([...client.jar.keys()]).toContain(SIGN_UP_COOKIE);
+
+    await inRequest(client, (auth) => auth.confirmSignUp({ username: 'alice', confirmationCode: '123456' }));
+
+    expect(sent[1]).toMatchObject({ target: 'ConfirmSignUp', body: { Username: 'alice', Session: 'signup-session' } });
+    expect([...client.jar.keys()]).not.toContain(SIGN_UP_COOKIE);
   });
 
   test('the saved auto sign-in never contains the password', async () => {
