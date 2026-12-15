@@ -9,6 +9,7 @@ on:
 jobs:
   unstable-release:
     runs-on: ubuntu-latest
+    environment: npm-publish
     if: github.repository == 'aws/amazon-cognito-identity-js'
     permissions:
       contents: write
