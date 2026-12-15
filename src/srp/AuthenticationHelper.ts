@@ -41,7 +41,7 @@ export default class AuthenticationHelper {
 	private g: BigInteger;
 	private k: BigInteger;
 	private smallAValue: BigInteger;
-	private largeAValue: BigInteger | undefined;
+	private largeAValuePromise: Promise<BigInteger> | undefined;
 	private infoBits: Uint8Array;
 	private poolName: string;
 	private UValue!: BigInteger;
@@ -71,13 +71,20 @@ export default class AuthenticationHelper {
 		return this.smallAValue;
 	}
 
-	async getLargeAValue(): Promise<BigInteger> {
-		if (this.largeAValue) {
-			return this.largeAValue;
+	getLargeAValue(): Promise<BigInteger> {
+		// Cache the promise, not the resolved value: callers that arrive while the
+		// constructor's precompute is still in flight share it instead of computing A again.
+		if (!this.largeAValuePromise) {
+			const promise = this.calculateA(this.smallAValue);
+			this.largeAValuePromise = promise;
+			// Drop a failed attempt so the next call computes A again.
+			promise.catch(() => {
+				if (this.largeAValuePromise === promise) {
+					this.largeAValuePromise = undefined;
+				}
+			});
 		}
-
-		this.largeAValue = await this.calculateA(this.smallAValue);
-		return this.largeAValue;
+		return this.largeAValuePromise;
 	}
 
 	private generateRandomSmallA(): BigInteger {
