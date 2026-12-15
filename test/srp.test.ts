@@ -1,6 +1,32 @@
+import { jest } from '@jest/globals';
 import { AuthenticationHelper, BigInteger } from '../src/srp/index';
 
 describe('AuthenticationHelper (SRP)', () => {
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  test('getLargeAValue reuses the constructor precompute instead of computing A twice', async () => {
+    const modPow = jest.spyOn(BigInteger.prototype, 'modPow');
+    const helper = new AuthenticationHelper('testpool');
+    // Same pattern as auth.ts: await right after construction, before the precompute settles.
+    const a1 = await helper.getLargeAValue();
+    const a2 = await helper.getLargeAValue();
+
+    expect(modPow).toHaveBeenCalledTimes(1);
+    expect(a2.toString(16)).toBe(a1.toString(16));
+  });
+
+  test('a failed precompute surfaces on the awaited call and the next call computes A again', async () => {
+    const modPow = jest.spyOn(BigInteger.prototype, 'modPow')
+      .mockRejectedValueOnce(new Error('modPow failed'));
+    const helper = new AuthenticationHelper('testpool');
+
+    await expect(helper.getLargeAValue()).rejects.toThrow('modPow failed');
+
+    const a = await helper.getLargeAValue();
+    expect(/^[0-9a-f]+$/i.test(a.toString(16))).toBe(true);
+    expect(modPow).toHaveBeenCalledTimes(2);
+  });
+
   test('getLargeAValue returns a valid hex value and is cached per instance', async () => {
     const helper = new AuthenticationHelper('testpool');
     const a1 = await helper.getLargeAValue();
