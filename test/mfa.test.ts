@@ -51,6 +51,83 @@ describe('mfa methods', () => {
     expect(body.SoftwareTokenMfaSettings).toBeUndefined();
   });
 
+  test('updateMFAPreference turns passkey MFA on and sends the other enabled methods with it', async () => {
+    const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async (_url, init) => {
+      const target = (init.headers as Record<string, string>)['X-Amz-Target'];
+      return target.endsWith('.GetUser')
+        ? fakeResponse(200, { PreferredMfaSetting: 'SOFTWARE_TOKEN_MFA', UserMFASettingList: ['SOFTWARE_TOKEN_MFA', 'EMAIL_OTP'] })
+        : fakeResponse(200, {});
+    });
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    await updateMFAPreference('https://e', 'at', { webauthn: 'ENABLED' });
+
+    const targets = fetchMock.mock.calls.map((c) => (c[1].headers as Record<string, string>)['X-Amz-Target']);
+    expect(targets).toEqual([
+      'AWSCognitoIdentityProviderService.GetUser',
+      'AWSCognitoIdentityProviderService.SetUserMFAPreference',
+    ]);
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body.WebAuthnMfaSettings).toEqual({ Enabled: true });
+    // Cognito needs another MFA method in the same request, so the current ones are sent unchanged.
+    expect(body.SoftwareTokenMfaSettings).toEqual({ Enabled: true, PreferredMfa: true });
+    expect(body.EmailMfaSettings).toEqual({ Enabled: true, PreferredMfa: false });
+    expect(body.SMSMfaSettings).toBeUndefined();
+  });
+
+  test('updateMFAPreference turns passkey MFA off', async () => {
+    const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async (_url, init) => {
+      const target = (init.headers as Record<string, string>)['X-Amz-Target'];
+      return target.endsWith('.GetUser')
+        ? fakeResponse(200, { UserMFASettingList: ['SOFTWARE_TOKEN_MFA', 'WEB_AUTHN_MFA'] })
+        : fakeResponse(200, {});
+    });
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    await updateMFAPreference('https://e', 'at', { webauthn: 'DISABLED' });
+
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body.WebAuthnMfaSettings).toEqual({ Enabled: false });
+    // No preferred method on the user, so none is marked preferred.
+    expect(body.SoftwareTokenMfaSettings).toEqual({ Enabled: true, PreferredMfa: false });
+  });
+
+  test('updateMFAPreference keeps the caller value for a method set in the same call as passkey MFA', async () => {
+    const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async (_url, init) => {
+      const target = (init.headers as Record<string, string>)['X-Amz-Target'];
+      return target.endsWith('.GetUser')
+        ? fakeResponse(200, { PreferredMfaSetting: 'SOFTWARE_TOKEN_MFA', UserMFASettingList: ['SOFTWARE_TOKEN_MFA'] })
+        : fakeResponse(200, {});
+    });
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    await updateMFAPreference('https://e', 'at', { totp: 'NOT_PREFERRED', webauthn: 'ENABLED' });
+
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body.SoftwareTokenMfaSettings).toEqual({ Enabled: true, PreferredMfa: false });
+    expect(body.WebAuthnMfaSettings).toEqual({ Enabled: true });
+  });
+
+  test('updateMFAPreference without webauthn makes one request and sends no WebAuthnMfaSettings', async () => {
+    const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => fakeResponse(200, {}));
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    await updateMFAPreference('https://e', 'at', { totp: 'PREFERRED' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).WebAuthnMfaSettings).toBeUndefined();
+  });
+
+  test('updateMFAPreference ignores a webauthn value it does not recognise', async () => {
+    const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => fakeResponse(200, {}));
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    await updateMFAPreference('https://e', 'at', { webauthn: 'PREFERRED' as unknown as 'ENABLED' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).WebAuthnMfaSettings).toBeUndefined();
+  });
+
   test('updateMFAPreference throws the typed error when not signed in', async () => {
     await expect(updateMFAPreference('https://e', '', { totp: 'ENABLED' })).rejects.toBeInstanceOf(UserUnAuthenticatedException);
   });
@@ -110,6 +187,17 @@ describe('mfa methods', () => {
     expect(JSON.parse(init.body as string).AccessToken).toBe('at');
     expect(pref.preferred).toBe('TOTP');
     expect(pref.enabled).toEqual(['SMS', 'TOTP', 'EMAIL']);
+  });
+
+  test('fetchMFAPreference reports passkey MFA in enabled, never as preferred', async () => {
+    const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => fakeResponse(200, {
+      UserMFASettingList: ['WEB_AUTHN_MFA', 'SOFTWARE_TOKEN_MFA'],
+    }));
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    const pref = await fetchMFAPreference('https://e', 'at');
+    expect(pref.enabled).toEqual(['WEB_AUTHN', 'TOTP']);
+    expect(pref.preferred).toBeUndefined();
   });
 
   test('fetchMFAPreference returns undefined fields when no MFA is configured', async () => {

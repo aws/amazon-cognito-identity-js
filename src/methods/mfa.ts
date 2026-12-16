@@ -1,4 +1,4 @@
-import type { FetchMFAPreferenceOutput, UpdateMFAPreferenceInput, TOTPSetupDetails, VerifyTOTPSetupInput, MFAType, MFAPreference } from '../types';
+import type { FetchMFAPreferenceOutput, UpdateMFAPreferenceInput, TOTPSetupDetails, VerifyTOTPSetupInput, MFAType, MFAPreference, EnabledMFAType } from '../types';
 import { UserUnAuthenticatedException, CodeMismatchException } from '../types';
 import { cognitoFetch } from '../transport';
 
@@ -18,6 +18,8 @@ export async function fetchMFAPreference(
     if (s === 'EMAIL_OTP') return 'EMAIL';
     return undefined;
   };
+  // Passkey MFA can be on, but never preferred, so it appears only in `enabled`.
+  const mapEnabled = (s: string): EnabledMFAType | undefined => (s === 'WEB_AUTHN_MFA' ? 'WEB_AUTHN' : mapType(s));
 
   const preferredRaw = response['PreferredMfaSetting'] as string | undefined;
   const settingList = response['UserMFASettingList'] as string[] | undefined;
@@ -25,10 +27,17 @@ export async function fetchMFAPreference(
   return {
     preferred: preferredRaw ? mapType(preferredRaw) : undefined,
     enabled: settingList
-      ? settingList.map(mapType).filter((t): t is MFAType => t !== undefined)
+      ? settingList.map(mapEnabled).filter((t): t is EnabledMFAType => t !== undefined)
       : undefined,
   };
 }
+
+/** `UserMFASettingList` names, and the SetUserMFAPreference setting each one belongs to. */
+const MFA_SETTINGS: readonly [setting: string, bodyKey: string][] = [
+  ['SMS_MFA', 'SMSMfaSettings'],
+  ['SOFTWARE_TOKEN_MFA', 'SoftwareTokenMfaSettings'],
+  ['EMAIL_OTP', 'EmailMfaSettings'],
+];
 
 export async function updateMFAPreference(
   endpoint: string, accessToken: string,
@@ -46,15 +55,33 @@ export async function updateMFAPreference(
     }
   };
 
-  await cognitoFetch(endpoint, {
-    operation: 'SetUserMFAPreference',
-    body: {
-      AccessToken: accessToken,
-      SMSMfaSettings: mapPref(input.sms),
-      SoftwareTokenMfaSettings: mapPref(input.totp),
-      EmailMfaSettings: mapPref(input.email),
-    },
-  });
+  const body: Record<string, unknown> = {
+    AccessToken: accessToken,
+    SMSMfaSettings: mapPref(input.sms),
+    SoftwareTokenMfaSettings: mapPref(input.totp),
+    EmailMfaSettings: mapPref(input.email),
+  };
+
+  const webAuthn = input.webauthn === 'ENABLED' ? { Enabled: true } : input.webauthn === 'DISABLED' ? { Enabled: false } : undefined;
+  if (webAuthn) {
+    body['WebAuthnMfaSettings'] = webAuthn;
+    // Cognito rejects a passkey MFA change that doesn't also carry another MFA method ("WebAuthn MFA requires
+    // enabling an additional MFA setting"). Send the user's other methods as they are now, keeping which one is
+    // preferred. Methods the caller set in this call keep the caller's value.
+    const user = await cognitoFetch<Record<string, unknown>>(endpoint, {
+      operation: 'GetUser',
+      body: { AccessToken: accessToken },
+    });
+    const enabled = (user['UserMFASettingList'] as string[] | undefined) ?? [];
+    const preferred = user['PreferredMfaSetting'] as string | undefined;
+    for (const [setting, bodyKey] of MFA_SETTINGS) {
+      if (body[bodyKey] === undefined && enabled.includes(setting)) {
+        body[bodyKey] = { Enabled: true, PreferredMfa: preferred === setting };
+      }
+    }
+  }
+
+  await cognitoFetch(endpoint, { operation: 'SetUserMFAPreference', body });
 }
 
 export function totpSetupDetails(sharedSecret: string, username?: string): TOTPSetupDetails {
