@@ -166,6 +166,12 @@ export class CognitoAuth {
       this.poolStorage = null;
       this.storage = storage;
     }
+    if (!signInStateIsTabScoped) {
+      const pendingStorage = storage ?? (this.poolStorage as StorageAdapter);
+      const keyPrefix = storage === undefined ? `${AUTH_KEY_PREFIX}.${config.clientId}.` : '';
+      this.pendingStore = requestPendingStore(pendingStorage, `${keyPrefix}signInState`);
+      this.signUpStore = requestPendingStore(pendingStorage, `${keyPrefix}signUpState`);
+    }
     this.crossTabSync = crossTabSync === false
       ? undefined
       : crossTabSync ?? defaultCrossTabSync(config.clientId);
@@ -2256,6 +2262,7 @@ function createSignInStateStorage(): SyncKeyValueStore {
 }
 
 const signInStateStorage: SyncKeyValueStore = createSignInStateStorage();
+const signInStateIsTabScoped = typeof window !== 'undefined' && signInStateStorage === window.sessionStorage;
 const signInStateKeys = new Set<string>();
 
 interface PendingStateStore {

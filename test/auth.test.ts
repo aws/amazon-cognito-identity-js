@@ -1995,9 +1995,10 @@ describe('CognitoAuth sign-up', () => {
       SignUp: () => ({ UserConfirmed: false, UserSub: 'sub-1', Session: 'signup-session' }),
       ConfirmSignUp: () => ({}),
     });
-    await new CognitoAuth(CONFIG, memStore()).signUp({ username: 'bob', password: 'pw' });
+    const storage = memStore();
+    await new CognitoAuth(CONFIG, storage).signUp({ username: 'bob', password: 'pw' });
 
-    const auth = new CognitoAuth(CONFIG, memStore());
+    const auth = new CognitoAuth(CONFIG, storage);
     await auth.confirmSignUp({ username: 'bob', confirmationCode: '123456' });
     await auth.confirmSignUp({ username: 'bob', confirmationCode: '123456' });
 
@@ -2047,6 +2048,22 @@ describe('CognitoAuth sign-up', () => {
 });
 
 describe('signIn', () => {
+  test('a pending sign-in step stays with the storage that started it', async () => {
+    const fetchMock = mockFetch({
+      InitiateAuth: () => ({ ChallengeName: 'NEW_PASSWORD_REQUIRED', Session: 'alice-session', ChallengeParameters: { USER_ID_FOR_SRP: 'alice', userAttributes: '{}', requiredAttributes: '[]' } }),
+      RespondToAuthChallenge: () => ({ AuthenticationResult: tokenResult() }),
+    });
+    const aliceStorage = memStore();
+    await new CognitoAuth(CONFIG, aliceStorage).signIn({ username: 'alice', password: 'temp', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+
+    await expect(new CognitoAuth(CONFIG, memStore()).confirmSignIn({ challengeResponse: 'New-Passw0rd!' })).rejects.toThrow('No pending sign-in challenge');
+    const out = await new CognitoAuth(CONFIG, aliceStorage).confirmSignIn({ challengeResponse: 'New-Passw0rd!' });
+
+    expect(out.isSignedIn).toBe(true);
+    expect(sentBodies(fetchMock).map((call) => call.target)).toEqual(['InitiateAuth', 'RespondToAuthChallenge']);
+    expect(sentBodies(fetchMock)[1].body).toMatchObject({ Session: 'alice-session', ChallengeResponses: { USERNAME: 'alice' } });
+  });
+
   afterEach(() => { jest.restoreAllMocks(); });
 
   test('signIn while a user is signed in throws UserAlreadyAuthenticatedException and calls nothing', async () => {
@@ -2856,11 +2873,12 @@ describe('sign-in state rehydration', () => {
       RespondToAuthChallenge: () => ({ AuthenticationResult: tokenResult() }),
     });
 
-    const first = new CognitoAuth(CFG, memStore());
+    const storage = memStore();
+    const first = new CognitoAuth(CFG, storage);
     const started = await first.signIn({ username: 'bob', password: 'p', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
     expect(started.nextStep.signInStep).toBe('CONFIRM_SIGN_IN_WITH_SMS_CODE');
 
-    const second = new CognitoAuth(CFG, memStore());
+    const second = new CognitoAuth(CFG, storage);
     const done = await second.confirmSignIn({ challengeResponse: '123456' });
     expect(done.isSignedIn).toBe(true);
     expect(done.nextStep.signInStep).toBe('DONE');
@@ -3172,10 +3190,11 @@ describe('CognitoAuth MRR routing', () => {
     });
     const { mrrConfig } = failover(['signIn']);
     const CFG = { ...CONFIG, clientId: 'mrr-rehydrate-client', mrrConfig };
-    await new CognitoAuth(CFG, memStore()).signIn({ username: 'bob', password: 'p', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+    const storage = memStore();
+    await new CognitoAuth(CFG, storage).signIn({ username: 'bob', password: 'p', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
     const before = urls.length;
 
-    const done = await new CognitoAuth(CFG, memStore()).confirmSignIn({ challengeResponse: '123456' });
+    const done = await new CognitoAuth(CFG, storage).confirmSignIn({ challengeResponse: '123456' });
 
     expect(done.isSignedIn).toBe(true);
     expect(urls.slice(before)).toEqual([WEST]);
@@ -3325,8 +3344,9 @@ describe('CognitoAuth MRR routing', () => {
     const failoverRegion = jest.fn(async () => 'us-east-1');
     const config = { ...CONFIG, endpoint: custom, mrrConfig: { operations: ['confirmSignIn' as const], failoverRegion, routeRegion: () => 'us-west-2' } };
 
-    await new CognitoAuth(config, memStore()).signIn({ username: 'bob', password: 'p', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
-    const err = await new CognitoAuth(config, memStore()).confirmSignIn({ challengeResponse: '123456' }).then(() => null, (e: unknown) => e);
+    const storage = memStore();
+    await new CognitoAuth(config, storage).signIn({ username: 'bob', password: 'p', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+    const err = await new CognitoAuth(config, storage).confirmSignIn({ challengeResponse: '123456' }).then(() => null, (e: unknown) => e);
 
     expect(urls[0]).toBe(custom('us-west-2'));
     expect(err).toBeInstanceOf(SignInRestartRequiredException);

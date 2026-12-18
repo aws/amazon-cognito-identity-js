@@ -74,7 +74,7 @@
     "test:apps": "playwright test -c playwright.apps.config.ts",
     "apps:install": "bash apps/install.sh",
     "changeset": "changeset",
-    "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
+    "version-packages": "changeset version && node scripts/sync-sdk-version.mjs && npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
     "publish:latest": "changeset publish",
     "publish:unstable": "cp .github/changeset-presets/bump-all-packages.md .changeset/ && changeset version --snapshot unstable-$(git rev-parse --short=7 HEAD) && changeset publish --tag unstable --no-git-tag"
   },
