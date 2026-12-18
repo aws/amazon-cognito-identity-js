@@ -1,7 +1,12 @@
 import { jest } from '@jest/globals';
 import { resolveEndpoint, cognitoFetch, REQUEST_TIMEOUT_MS } from '../src/transport';
 import { NotAuthorizedException } from '../src/types';
-import { USER_AGENT } from '../src/version';
+import { readFileSync } from 'fs';
+import { USER_AGENT, SDK_VERSION } from '../src/version';
+
+test('SDK_VERSION matches the package.json version', () => {
+  expect(SDK_VERSION).toBe((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version);
+});
 
 describe('resolveEndpoint', () => {
   test('builds the regional endpoint from the region', () => {
