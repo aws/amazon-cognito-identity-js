@@ -1,5 +1,11 @@
 # Change Log
 
+## 10.0.4
+
+### Patch Changes
+
+- [#700](https://github.com/aws/amazon-cognito-identity-js/pull/700) [`fbc4dc4`](https://github.com/aws/amazon-cognito-identity-js/commit/fbc4dc4a71aa2ca22b30d66f2756279080344405) Thanks [@sagarikasonni](https://github.com/sagarikasonni)! - Outside a browser, a sign-in or sign-up that's waiting for the next step is now kept in the instance's storage, the same way `forRequest` already does on the server entry. Browsers still keep it in sessionStorage.
+
 ## 10.0.3
 
 ### Patch Changes
