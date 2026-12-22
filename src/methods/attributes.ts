@@ -10,10 +10,10 @@ import type {
   FetchUserAttributesOutput,
 } from '../types';
 import { UserUnAuthenticatedException } from '../types';
-import { cognitoFetch } from '../transport';
+import { cognitoFetch, type RequestTarget } from '../transport';
 import { parseCodeDelivery } from './password';
 
-export async function fetchUserAttributes(endpoint: string, accessToken: string): Promise<FetchUserAttributesOutput> {
+export async function fetchUserAttributes(endpoint: RequestTarget, accessToken: string): Promise<FetchUserAttributesOutput> {
   if (!accessToken) throw new UserUnAuthenticatedException();
 
   const response = await cognitoFetch<Record<string, unknown>>(endpoint, {
@@ -29,7 +29,7 @@ export async function fetchUserAttributes(endpoint: string, accessToken: string)
 }
 
 export async function updateUserAttribute(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: UpdateUserAttributeInput,
 ): Promise<UpdateUserAttributeOutput> {
   const { attributeKey, value } = input.userAttribute;
@@ -41,7 +41,7 @@ export async function updateUserAttribute(
 }
 
 export async function updateUserAttributes(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: UpdateUserAttributesInput,
 ): Promise<UpdateUserAttributesOutput> {
   if (!accessToken) throw new UserUnAuthenticatedException();
@@ -70,7 +70,7 @@ export async function updateUserAttributes(
 }
 
 export async function deleteUserAttributes(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: DeleteUserAttributesInput,
 ): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();
@@ -82,7 +82,7 @@ export async function deleteUserAttributes(
 }
 
 export async function sendUserAttributeVerificationCode(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: SendUserAttributeVerificationCodeInput,
 ): Promise<SendUserAttributeVerificationCodeOutput> {
   if (!accessToken) throw new UserUnAuthenticatedException();
@@ -96,7 +96,7 @@ export async function sendUserAttributeVerificationCode(
 }
 
 export async function confirmUserAttribute(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: ConfirmUserAttributeInput,
 ): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();

@@ -44,6 +44,33 @@ describe('cognitoFetch', () => {
     expect(headers['X-Amz-User-Agent']).toBe(USER_AGENT);
   });
 
+  test('sends the request through the target fetch instead of the global fetch', async () => {
+    const globalFetch = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => fakeResponse(200, {}));
+    (global as unknown as { fetch: unknown }).fetch = globalFetch;
+    const customFetch = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => fakeResponse(200, { ok: true }));
+
+    const res = await cognitoFetch<{ ok: boolean }>({ url: 'https://api.example.com/cognito', fetch: customFetch }, { operation: 'GetUser', body: {} });
+
+    expect(res).toEqual({ ok: true });
+    expect(globalFetch).not.toHaveBeenCalled();
+    expect(customFetch.mock.calls[0][0]).toBe('https://api.example.com/cognito');
+    expect((customFetch.mock.calls[0][1].headers as Record<string, string>)['X-Amz-Target']).toBe('AWSCognitoIdentityProviderService.GetUser');
+  });
+
+  test('calls the target fetch unbound, so the browser fetch can be passed as is', async () => {
+    const thisValues: unknown[] = [];
+    const browserLikeFetch = function (this: unknown) {
+      thisValues.push(this);
+      if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      return Promise.resolve(fakeResponse(200, { ok: true }));
+    };
+
+    const res = await cognitoFetch<{ ok: boolean }>({ url: 'https://api.example.com/cognito', fetch: browserLikeFetch }, { operation: 'GetUser', body: {} });
+
+    expect(res).toEqual({ ok: true });
+    expect(thisValues).toEqual([undefined]);
+  });
+
   test('treats an empty success body as {} and does not retry', async () => {
     const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => ({
       ok: true,

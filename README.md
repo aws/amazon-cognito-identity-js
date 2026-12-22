@@ -144,6 +144,7 @@ interface CognitoAuthConfig {
   clientId: string;
   region?: string;                   // defaults to the prefix of userPoolId
   endpoint?: string | ((region: string) => string); // override the Cognito endpoint
+  fetch?: (url: string, init: RequestInit) => Promise<Response>; // replaces the global fetch for Cognito requests
   tokenStorage?: StorageAdapter;     // see Storage
   tokenRefreshThreshold?: number;    // seconds before expiry to refresh, default 60
   refreshStrategy?: 'proactive-with-fallback' | 'strict';
@@ -161,6 +162,16 @@ what [multi-region](#multi-region) needs. The URL must use `https://`. Plain `ht
 ```ts
 endpoint: (region) => `https://cognito-proxy.example.com/${region}`,
 ```
+
+`fetch` sends every Cognito request through your own function instead of the global `fetch`. For example, when
+`endpoint` is your own backend on another origin, include its cookies with each request:
+
+```ts
+fetch: (url, init) => fetch(url, { ...init, credentials: 'include' }),
+```
+
+The browser only sends and accepts those cookies if the backend's CORS response has
+`Access-Control-Allow-Credentials: true` and names the page's origin in `Access-Control-Allow-Origin` (not `*`).
 
 `clientSecret` is not accepted here, because a secret in browser code is visible to everyone who loads the page.
 Pass it to the server entry instead. `CognitoAuth` throws if you try.

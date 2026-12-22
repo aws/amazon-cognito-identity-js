@@ -70,6 +70,8 @@ export interface CognitoAuthConfig {
   region?: string;
   /** Sends requests somewhere other than Cognito's default endpoint. Must use `https://`, except on localhost, 127.0.0.1 or [::1]. */
   endpoint?: string | ((region: string) => string);
+  /** Sends every Cognito request through this function instead of the global `fetch`, for example to add `credentials: 'include'`. */
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
   /** Defaults to `localStorage` in a browser and to memory elsewhere. */
   tokenStorage?: StorageAdapter;
   /** Seconds before expiry at which tokens are refreshed. Defaults to 60. */

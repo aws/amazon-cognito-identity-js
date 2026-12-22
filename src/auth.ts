@@ -55,7 +55,7 @@ import {
   InvalidUserPoolIdException,
   PasskeyError,
 } from './types';
-import { resolveEndpoint, cognitoFetch, cognitoFetchOnce } from './transport';
+import { resolveEndpoint, cognitoFetch, cognitoFetchOnce, type RequestTarget } from './transport';
 import { sdkError, SERVER_ENTRY_SUGGESTION, FOR_REQUEST_SUGGESTION, PASSWORD_SUGGESTION, PENDING_SIGN_IN_SUGGESTION } from './sdkError';
 import type { CognitoRequest } from './transport';
 import { resolveStorage, createUserPoolStorage, AUTH_KEY_PREFIX } from './storage';
@@ -137,6 +137,9 @@ export class CognitoAuth {
   constructor(config: CognitoAuthConfig, storage?: StorageAdapter, crossTabSync?: CrossTabSyncAdapter | false) {
     if (!config.userPoolId || !config.clientId) {
       throw sdkError('userPoolId and clientId are required', 'AuthUserPoolException', 'Pass both userPoolId and clientId in the CognitoAuth config.');
+    }
+    if (config.fetch !== undefined && typeof config.fetch !== 'function') {
+      throw sdkError('fetch must be a function', 'ConfigurationException', "Pass a function with the same signature as fetch, for example (url, init) => fetch(url, { ...init, credentials: 'include' }).");
     }
     this.config = {
       ...config,
@@ -295,10 +298,15 @@ export class CognitoAuth {
 
   private viaRegion<A extends unknown[], T>(
     operation: MRROperation,
-    fn: (endpoint: string, ...args: A) => Promise<T>,
+    fn: (endpoint: RequestTarget, ...args: A) => Promise<T>,
     ...args: A
   ): Promise<T> {
-    return this.withEndpoint(operation, (endpoint) => fn(endpoint, ...args));
+    return this.withEndpoint(operation, (endpoint) => fn(this.requestTarget(endpoint), ...args));
+  }
+
+  private requestTarget(endpoint: string): RequestTarget {
+    const fetch = this.config.fetch;
+    return fetch ? { url: endpoint, fetch } : endpoint;
   }
 
   private async call<T>(endpoint: string, request: CognitoRequest, username?: string): Promise<T> {
@@ -317,7 +325,7 @@ export class CognitoAuth {
   }
 
   private async signAndSend<T>(endpoint: string, request: CognitoRequest, username: string | undefined): Promise<T> {
-    return cognitoFetch<T>(endpoint, this.withUserContextData(await this.withSecretHash(request, username)));
+    return cognitoFetch<T>(this.requestTarget(endpoint), this.withUserContextData(await this.withSecretHash(request, username)));
   }
 
   private async withDeviceKey(request: CognitoRequest): Promise<CognitoRequest> {
@@ -1033,7 +1041,7 @@ export class CognitoAuth {
     if (!refreshToken || !isRevocable(accessToken)) return;
     try {
       const clientSecret = await this.clientSecret?.();
-      await this.withEndpoint('signOut', (endpoint) => cognitoFetchOnce(endpoint, {
+      await this.withEndpoint('signOut', (endpoint) => cognitoFetchOnce(this.requestTarget(endpoint), {
         operation: 'RevokeToken',
         body: {
           Token: refreshToken,

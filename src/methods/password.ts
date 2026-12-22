@@ -1,6 +1,6 @@
 import type { ResetPasswordOutput, CodeDeliveryDetails, ResetPasswordInput, ConfirmResetPasswordInput, UpdatePasswordInput } from '../types';
 import { UserUnAuthenticatedException } from '../types';
-import { cognitoFetch } from '../transport';
+import { cognitoFetch, type RequestTarget } from '../transport';
 import type { UserContextData } from '../userContextData';
 
 export function parseCodeDelivery(raw: unknown): CodeDeliveryDetails {
@@ -14,7 +14,7 @@ export function parseCodeDelivery(raw: unknown): CodeDeliveryDetails {
 }
 
 export async function resetPassword(
-  endpoint: string, clientId: string,
+  endpoint: RequestTarget, clientId: string,
   input: ResetPasswordInput,
   secretHash: string | undefined,
   userContextData: UserContextData | undefined,
@@ -40,7 +40,7 @@ export async function resetPassword(
 }
 
 export async function confirmResetPassword(
-  endpoint: string, clientId: string,
+  endpoint: RequestTarget, clientId: string,
   input: ConfirmResetPasswordInput,
   secretHash: string | undefined,
   userContextData: UserContextData | undefined,
@@ -60,7 +60,7 @@ export async function confirmResetPassword(
 }
 
 export async function updatePassword(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: UpdatePasswordInput,
 ): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();

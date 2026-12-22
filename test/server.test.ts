@@ -138,6 +138,22 @@ describe('server: per-request sign-in state', () => {
   });
 });
 
+test('the server entry sends each request through the fetch option', async () => {
+  const globalFetch = jest.fn(async () => { throw new Error('global fetch should not be called'); });
+  (global as unknown as { fetch: unknown }).fetch = globalFetch;
+  const customFetch = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => ({
+    ok: true, status: 200, headers: new Headers(), json: async () => ({ ChallengeName: 'SOFTWARE_TOKEN_MFA', Session: 's', ChallengeParameters: { USERNAME: 'alice' } }),
+  }) as Response);
+  const serverAuth = createCognitoServerAuth({ userPoolId: 'us-east-1_pool', clientId: 'client1', region: 'us-east-1', fetch: customFetch });
+
+  const out = await serverAuth.forRequest(new CookieStorageAdapter('client1')).signIn({ username: 'alice', password: 'p', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+
+  expect(out.nextStep.signInStep).toBe('CONFIRM_SIGN_IN_WITH_TOTP_CODE');
+  expect((customFetch.mock.calls[0][1].headers as Record<string, string>)['X-Amz-Target']).toBe('AWSCognitoIdentityProviderService.InitiateAuth');
+  expect(globalFetch).not.toHaveBeenCalled();
+  resetSignInStateStore();
+});
+
 describe('server: auto sign-in across requests', () => {
   const CONFIG = { userPoolId: 'us-east-1_pool', clientId: 'client1', region: 'us-east-1' };
   const sent: { url: string; target: string; body: Record<string, unknown> }[] = [];
