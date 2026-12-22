@@ -1,4 +1,4 @@
-import type { FetchMFAPreferenceOutput, UpdateMFAPreferenceInput, TOTPSetupDetails, VerifyTOTPSetupInput, MFAType, MFAPreference, EnabledMFAType } from '../types';
+import type { FetchMFAPreferenceOutput, UpdateMFAPreferenceInput, TOTPSetupDetails, VerifyTOTPSetupInput, MFAType, MFAPreference } from '../types';
 import { UserUnAuthenticatedException, CodeMismatchException } from '../types';
 import { cognitoFetch } from '../transport';
 
@@ -18,8 +18,6 @@ export async function fetchMFAPreference(
     if (s === 'EMAIL_OTP') return 'EMAIL';
     return undefined;
   };
-  // Passkey MFA can be on, but never preferred, so it appears only in `enabled`.
-  const mapEnabled = (s: string): EnabledMFAType | undefined => (s === 'WEB_AUTHN_MFA' ? 'WEB_AUTHN' : mapType(s));
 
   const preferredRaw = response['PreferredMfaSetting'] as string | undefined;
   const settingList = response['UserMFASettingList'] as string[] | undefined;
@@ -27,8 +25,11 @@ export async function fetchMFAPreference(
   return {
     preferred: preferredRaw ? mapType(preferredRaw) : undefined,
     enabled: settingList
-      ? settingList.map(mapEnabled).filter((t): t is EnabledMFAType => t !== undefined)
+      ? settingList.map(mapType).filter((t): t is MFAType => t !== undefined)
       : undefined,
+    // Passkey MFA is reported on its own, because it's on or off but never preferred. Like `enabled`, it's
+    // undefined when the user has no MFA at all.
+    webauthn: settingList ? (settingList.includes('WEB_AUTHN_MFA') ? 'ENABLED' : 'DISABLED') : undefined,
   };
 }
 

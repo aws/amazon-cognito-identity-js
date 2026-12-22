@@ -189,15 +189,26 @@ describe('mfa methods', () => {
     expect(pref.enabled).toEqual(['SMS', 'TOTP', 'EMAIL']);
   });
 
-  test('fetchMFAPreference reports passkey MFA in enabled, never as preferred', async () => {
+  test('fetchMFAPreference reports passkey MFA as webauthn, and leaves it out of enabled and preferred', async () => {
     const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => fakeResponse(200, {
+      PreferredMfaSetting: 'SOFTWARE_TOKEN_MFA',
       UserMFASettingList: ['WEB_AUTHN_MFA', 'SOFTWARE_TOKEN_MFA'],
     }));
     (global as unknown as { fetch: unknown }).fetch = fetchMock;
 
     const pref = await fetchMFAPreference('https://e', 'at');
-    expect(pref.enabled).toEqual(['WEB_AUTHN', 'TOTP']);
-    expect(pref.preferred).toBeUndefined();
+    expect(pref).toEqual({ enabled: ['TOTP'], preferred: 'TOTP', webauthn: 'ENABLED' });
+  });
+
+  test('fetchMFAPreference reports webauthn DISABLED when the user has other MFA but not passkey MFA', async () => {
+    const fetchMock = jest.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => fakeResponse(200, {
+      PreferredMfaSetting: 'SOFTWARE_TOKEN_MFA',
+      UserMFASettingList: ['SOFTWARE_TOKEN_MFA'],
+    }));
+    (global as unknown as { fetch: unknown }).fetch = fetchMock;
+
+    const pref = await fetchMFAPreference('https://e', 'at');
+    expect(pref).toEqual({ enabled: ['TOTP'], preferred: 'TOTP', webauthn: 'DISABLED' });
   });
 
   test('fetchMFAPreference returns undefined fields when no MFA is configured', async () => {
@@ -207,6 +218,7 @@ describe('mfa methods', () => {
     const pref = await fetchMFAPreference('https://e', 'at');
     expect(pref.preferred).toBeUndefined();
     expect(pref.enabled).toBeUndefined();
+    expect(pref.webauthn).toBeUndefined();
   });
 
   test('fetchMFAPreference throws the typed error when not signed in', async () => {

@@ -570,7 +570,7 @@ const uri = getSetupUri('My App').toString();        // a URL; show it as a QR c
 await auth.verifyTOTPSetup({ code: '123456', options: { friendlyDeviceName: 'phone' } });
 await auth.updateMFAPreference({ totp: 'PREFERRED' });
 
-await auth.fetchMFAPreference();                     // { enabled: ['TOTP'], preferred: 'TOTP' }, or {} with no MFA
+await auth.fetchMFAPreference();                     // { enabled: ['TOTP'], preferred: 'TOTP', webauthn: 'DISABLED' }, or {} with no MFA
 ```
 
 `updateMFAPreference` takes one of these values for each of `sms`, `totp` and `email`:
@@ -584,6 +584,9 @@ await auth.fetchMFAPreference();                     // { enabled: ['TOTP'], pre
 
 A method you leave out is not changed.
 
+With TOTP on, `signIn` returns `CONFIRM_SIGN_IN_WITH_TOTP_CODE`, and you send the code with `confirmSignIn`. Each
+TOTP code works only once. Reusing one gives `ExpiredCodeException`.
+
 ### Passkeys as MFA
 
 With passkey MFA on, a passkey sign-in with user verification counts as MFA, so a user who has TOTP, SMS or email
@@ -592,19 +595,16 @@ to `MULTI_FACTOR_WITH_USER_VERIFICATION`, at least one registered passkey, and a
 
 ```ts
 await auth.updateMFAPreference({ webauthn: 'ENABLED' });   // or 'DISABLED'
-await auth.fetchMFAPreference();                            // { enabled: ['TOTP', 'WEB_AUTHN'], preferred: 'TOTP' }
+await auth.fetchMFAPreference();                            // { enabled: ['TOTP'], preferred: 'TOTP', webauthn: 'ENABLED' }
 ```
 
-`webauthn` takes only `'ENABLED'` or `'DISABLED'`, because passkey MFA has no preferred setting, and `'WEB_AUTHN'`
-never appears as `preferred`. Cognito accepts a passkey MFA change only together with another MFA method, so the SDK
-reads the user's current methods first and sends them unchanged in the same request. A method you set in the same
-call keeps your value.
+`webauthn` takes only `'ENABLED'` or `'DISABLED'`, because passkey MFA has no preferred setting. `fetchMFAPreference`
+reports it the same way, in its own `webauthn` field, and leaves `enabled` and `preferred` to SMS, TOTP and email.
+Cognito accepts a passkey MFA change only together with another MFA method, so the SDK reads the user's current
+methods first and sends them unchanged in the same request. A method you set in the same call keeps your value.
 
 Without passkey MFA, a user who has MFA on gets `CONTINUE_SIGN_IN_WITH_FIRST_FACTOR_SELECTION` without `WEB_AUTHN`
 in `availableFactors` when they try to sign in with a passkey.
-
-With TOTP on, `signIn` returns `CONFIRM_SIGN_IN_WITH_TOTP_CODE`, and you send the code with `confirmSignIn`. Each
-TOTP code works only once. Reusing one gives `ExpiredCodeException`.
 
 ## Multi-region
 

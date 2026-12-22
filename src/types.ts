@@ -448,9 +448,6 @@ export type MFAPreference = 'ENABLED' | 'DISABLED' | 'PREFERRED' | 'NOT_PREFERRE
 /** Passkey MFA is on or off. It has no preferred setting, because it applies only when a passkey is the first factor. */
 export type WebAuthnMFAPreference = 'ENABLED' | 'DISABLED';
 
-/** A method in `fetchMFAPreference().enabled`: an MFA type, or `'WEB_AUTHN'` for passkey MFA. */
-export type EnabledMFAType = MFAType | 'WEB_AUTHN';
-
 export type AuthFactorType = 'WEB_AUTHN' | 'EMAIL_OTP' | 'SMS_OTP' | 'PASSWORD' | 'PASSWORD_SRP';
 
 export interface CodeDeliveryDetails {
@@ -644,10 +641,13 @@ export type UpdateUserAttributesOutput = Record<string, UpdateUserAttributeOutpu
 export type SendUserAttributeVerificationCodeOutput = CodeDeliveryDetails;
 
 export interface FetchMFAPreferenceOutput {
-  /** The MFA methods the user has on. Includes `'WEB_AUTHN'` when passkey MFA is on. */
-  enabled?: EnabledMFAType[];
-  /** The preferred MFA method. Never `'WEB_AUTHN'`: passkey MFA has no preferred setting. */
+  enabled?: MFAType[];
   preferred?: MFAType;
+  /**
+   * Passkey MFA, the same values `updateMFAPreference` takes for `webauthn`. Undefined when the user has no MFA
+   * method on, like `enabled`.
+   */
+  webauthn?: WebAuthnMFAPreference;
 }
 
 export type SetUpTOTPOutput = TOTPSetupDetails;
