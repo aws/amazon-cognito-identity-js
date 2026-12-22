@@ -445,6 +445,9 @@ export type MFAType = 'SMS' | 'TOTP' | 'EMAIL';
 
 export type MFAPreference = 'ENABLED' | 'DISABLED' | 'PREFERRED' | 'NOT_PREFERRED';
 
+/** Passkey MFA is on or off. It has no preferred setting, because it applies only when a passkey is the first factor. */
+export type WebAuthnMFAPreference = 'ENABLED' | 'DISABLED';
+
 export type AuthFactorType = 'WEB_AUTHN' | 'EMAIL_OTP' | 'SMS_OTP' | 'PASSWORD' | 'PASSWORD_SRP';
 
 export interface CodeDeliveryDetails {
@@ -581,6 +584,12 @@ export interface UpdateMFAPreferenceInput {
   sms?: MFAPreference;
   totp?: MFAPreference;
   email?: MFAPreference;
+  /**
+   * Passkey MFA. When on, a passkey sign-in with user verification counts as MFA, so a user with another MFA
+   * method can sign in with a passkey alone. Needs the user pool's `FactorConfiguration` set to
+   * `MULTI_FACTOR_WITH_USER_VERIFICATION`, a registered passkey, and another MFA method on the user.
+   */
+  webauthn?: WebAuthnMFAPreference;
 }
 
 export interface VerifyTOTPSetupInput {
@@ -634,6 +643,11 @@ export type SendUserAttributeVerificationCodeOutput = CodeDeliveryDetails;
 export interface FetchMFAPreferenceOutput {
   enabled?: MFAType[];
   preferred?: MFAType;
+  /**
+   * Passkey MFA, the same values `updateMFAPreference` takes for `webauthn`. Undefined when the user has no MFA
+   * method on, like `enabled`.
+   */
+  webauthn?: WebAuthnMFAPreference;
 }
 
 export type SetUpTOTPOutput = TOTPSetupDetails;

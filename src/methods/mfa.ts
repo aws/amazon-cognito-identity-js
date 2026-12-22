@@ -27,8 +27,18 @@ export async function fetchMFAPreference(
     enabled: settingList
       ? settingList.map(mapType).filter((t): t is MFAType => t !== undefined)
       : undefined,
+    // Passkey MFA is reported on its own, because it's on or off but never preferred. Like `enabled`, it's
+    // undefined when the user has no MFA at all.
+    webauthn: settingList ? (settingList.includes('WEB_AUTHN_MFA') ? 'ENABLED' : 'DISABLED') : undefined,
   };
 }
+
+/** `UserMFASettingList` names, and the SetUserMFAPreference setting each one belongs to. */
+const MFA_SETTINGS: readonly [setting: string, bodyKey: string][] = [
+  ['SMS_MFA', 'SMSMfaSettings'],
+  ['SOFTWARE_TOKEN_MFA', 'SoftwareTokenMfaSettings'],
+  ['EMAIL_OTP', 'EmailMfaSettings'],
+];
 
 export async function updateMFAPreference(
   endpoint: string, accessToken: string,
@@ -46,15 +56,33 @@ export async function updateMFAPreference(
     }
   };
 
-  await cognitoFetch(endpoint, {
-    operation: 'SetUserMFAPreference',
-    body: {
-      AccessToken: accessToken,
-      SMSMfaSettings: mapPref(input.sms),
-      SoftwareTokenMfaSettings: mapPref(input.totp),
-      EmailMfaSettings: mapPref(input.email),
-    },
-  });
+  const body: Record<string, unknown> = {
+    AccessToken: accessToken,
+    SMSMfaSettings: mapPref(input.sms),
+    SoftwareTokenMfaSettings: mapPref(input.totp),
+    EmailMfaSettings: mapPref(input.email),
+  };
+
+  const webAuthn = input.webauthn === 'ENABLED' ? { Enabled: true } : input.webauthn === 'DISABLED' ? { Enabled: false } : undefined;
+  if (webAuthn) {
+    body['WebAuthnMfaSettings'] = webAuthn;
+    // Cognito rejects a passkey MFA change that doesn't also carry another MFA method ("WebAuthn MFA requires
+    // enabling an additional MFA setting"). Send the user's other methods as they are now, keeping which one is
+    // preferred. Methods the caller set in this call keep the caller's value.
+    const user = await cognitoFetch<Record<string, unknown>>(endpoint, {
+      operation: 'GetUser',
+      body: { AccessToken: accessToken },
+    });
+    const enabled = (user['UserMFASettingList'] as string[] | undefined) ?? [];
+    const preferred = user['PreferredMfaSetting'] as string | undefined;
+    for (const [setting, bodyKey] of MFA_SETTINGS) {
+      if (body[bodyKey] === undefined && enabled.includes(setting)) {
+        body[bodyKey] = { Enabled: true, PreferredMfa: preferred === setting };
+      }
+    }
+  }
+
+  await cognitoFetch(endpoint, { operation: 'SetUserMFAPreference', body });
 }
 
 export function totpSetupDetails(sharedSecret: string, username?: string): TOTPSetupDetails {
