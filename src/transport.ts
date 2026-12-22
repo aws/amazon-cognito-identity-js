@@ -17,6 +17,9 @@ const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 200;
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+export type FetchFunction = (url: string, init: RequestInit) => Promise<Response>;
+export type RequestTarget = string | { url: string; fetch: FetchFunction };
+
 export interface CognitoRequest {
   operation: string;
   body: Record<string, unknown>;
@@ -26,16 +29,16 @@ export function resolveEndpoint(region: string, endpoint?: string): string {
   return endpoint ?? `https://cognito-idp.${region}.amazonaws.com`;
 }
 
-export function cognitoFetch<T>(endpoint: string, request: CognitoRequest): Promise<T> {
-  return fetchWithRetries<T>(endpoint, request, MAX_RETRIES);
+export function cognitoFetch<T>(target: RequestTarget, request: CognitoRequest): Promise<T> {
+  return fetchWithRetries<T>(target, request, MAX_RETRIES);
 }
 
-export function cognitoFetchOnce<T>(endpoint: string, request: CognitoRequest): Promise<T> {
-  return fetchWithRetries<T>(endpoint, request, 0);
+export function cognitoFetchOnce<T>(target: RequestTarget, request: CognitoRequest): Promise<T> {
+  return fetchWithRetries<T>(target, request, 0);
 }
 
 async function fetchWithRetries<T>(
-  endpoint: string,
+  target: RequestTarget,
   request: CognitoRequest,
   maxRetries: number,
 ): Promise<T> {
@@ -59,7 +62,10 @@ async function fetchWithRetries<T>(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), deadline - Date.now());
     try {
-      const response = await fetch(endpoint, { method: 'POST', headers, body, signal: controller.signal });
+      const init: RequestInit = { method: 'POST', headers, body, signal: controller.signal };
+      // Called unbound: the browser's fetch throws "Illegal invocation" when called as a method of another object.
+      const [url, send] = typeof target === 'string' ? [target, fetch] : [target.url, target.fetch];
+      const response = await send(url, init);
 
       if (response.ok) {
         // A successful response may have an empty body (e.g. a 200 with no

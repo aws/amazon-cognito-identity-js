@@ -1,7 +1,7 @@
 import { UserUnAuthenticatedException } from '../types';
-import { cognitoFetch } from '../transport';
+import { cognitoFetch, type RequestTarget } from '../transport';
 
-export async function globalSignOut(endpoint: string, accessToken: string): Promise<void> {
+export async function globalSignOut(endpoint: RequestTarget, accessToken: string): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();
 
   await cognitoFetch(endpoint, {
@@ -10,7 +10,7 @@ export async function globalSignOut(endpoint: string, accessToken: string): Prom
   });
 }
 
-export async function deleteUser(endpoint: string, accessToken: string): Promise<void> {
+export async function deleteUser(endpoint: RequestTarget, accessToken: string): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();
 
   await cognitoFetch(endpoint, {

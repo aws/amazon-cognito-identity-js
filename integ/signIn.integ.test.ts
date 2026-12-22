@@ -38,6 +38,22 @@ describe('sign-in against a real user pool', () => {
     }
   });
 
+  test('sign-in works through the fetch option', async () => {
+    const operations: string[] = [];
+    const auth = new CognitoAuth({
+      ...config,
+      fetch: (url, init) => {
+        operations.push((init.headers as Record<string, string>)['X-Amz-Target'].split('.')[1]);
+        return fetch(url, init);
+      },
+    }, memStore(), false);
+
+    const out = await auth.signIn({ username: env.username, password: env.password });
+
+    expect(out).toEqual({ isSignedIn: true, nextStep: { signInStep: 'DONE' } });
+    expect(operations).toEqual(['InitiateAuth', 'RespondToAuthChallenge']);
+  });
+
   test('the access token is issued for this pool and client', async () => {
     const auth = new CognitoAuth(config, memStore());
     await auth.signIn({ username: env.username, password: env.password });

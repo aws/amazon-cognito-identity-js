@@ -3786,6 +3786,29 @@ describe('CognitoAuth storage keys', () => {
 describe('CognitoAuth configuration', () => {
   afterEach(() => { jest.restoreAllMocks(); });
 
+  test('the fetch option carries every request, and the global fetch is never called', async () => {
+    const globalFetch = mockFetch({});
+    const targets: string[] = [];
+    const customFetch = jest.fn(async (_url: string, init: RequestInit) => {
+      const target = (init.headers as Record<string, string>)['X-Amz-Target'].split('.')[1];
+      targets.push(target);
+      const json = target === 'InitiateAuth' ? { AuthenticationResult: sessionTokens() }
+        : target === 'GetUser' ? { Username: 'bob', UserAttributes: [{ Name: 'email', Value: 'b@x.com' }] }
+          : {};
+      return fakeResponse(200, json);
+    });
+    const auth = new CognitoAuth({ ...CONFIG, endpoint: 'https://api.example.com/cognito', fetch: customFetch }, memStore(), false);
+
+    await auth.signIn({ username: 'bob', password: 'pw', options: { authFlowType: 'USER_PASSWORD_AUTH' } });
+    await auth.fetchUserAttributes();
+    await auth.updateMFAPreference({ totp: 'ENABLED' });
+    await auth.signOut();
+
+    expect(targets).toEqual(['InitiateAuth', 'GetUser', 'SetUserMFAPreference', 'RevokeToken']);
+    expect(customFetch.mock.calls.map((call) => call[0])).toEqual(Array(4).fill('https://api.example.com/cognito'));
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
   test.each([
     ['eu-west-2_abc', undefined, 'https://cognito-idp.eu-west-2.amazonaws.com'],
     ['eu-west-2_abc', 'us-east-1', 'https://cognito-idp.us-east-1.amazonaws.com'],
@@ -3804,6 +3827,7 @@ describe('CognitoAuth configuration', () => {
     ['a user pool ID without a region', 'InvalidUserPoolId', 'region prefix', () => new CognitoAuth({ userPoolId: 'nounderscore', clientId: 'c' }, memStore())],
     ['a client secret in the browser config', 'ConfigurationException', 'createCognitoServerAuth', () => new CognitoAuth({ ...CONFIG, clientSecret: 's' } as CognitoAuthConfig, memStore())],
     ['a plain HTTP endpoint', 'ConfigurationException', 'Use an https:// URL', () => new CognitoAuth({ ...CONFIG, endpoint: 'http://example.com' }, memStore())],
+    ['a fetch option that is not a function', 'ConfigurationException', 'same signature as fetch', () => new CognitoAuth({ ...CONFIG, fetch: 'include' } as unknown as CognitoAuthConfig, memStore())],
     ['a string endpoint with mrrConfig', 'ConfigurationException', 'Pass endpoint as a function', () => new CognitoAuth({ ...CONFIG, endpoint: 'https://proxy.example.com', mrrConfig: { operations: [], failoverRegion: () => 'us-west-2' } }, memStore())],
     ['confirmSignIn before signIn', 'SignInException', 'Call signIn first', () => new CognitoAuth(CONFIG, memStore(), false).confirmSignIn({ challengeResponse: '123456' })],
     ['an SRP sign-in without a password', 'EmptySignInPassword', "preferredChallenge such as 'EMAIL_OTP'", () => new CognitoAuth(CONFIG, memStore(), false).signIn({ username: 'bob' })],

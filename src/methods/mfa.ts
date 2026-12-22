@@ -1,9 +1,9 @@
 import type { FetchMFAPreferenceOutput, UpdateMFAPreferenceInput, TOTPSetupDetails, VerifyTOTPSetupInput, MFAType, MFAPreference } from '../types';
 import { UserUnAuthenticatedException, CodeMismatchException } from '../types';
-import { cognitoFetch } from '../transport';
+import { cognitoFetch, type RequestTarget } from '../transport';
 
 export async function fetchMFAPreference(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
 ): Promise<FetchMFAPreferenceOutput> {
   if (!accessToken) throw new UserUnAuthenticatedException();
 
@@ -41,7 +41,7 @@ const MFA_SETTINGS: readonly [setting: string, bodyKey: string][] = [
 ];
 
 export async function updateMFAPreference(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: UpdateMFAPreferenceInput,
 ): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();
@@ -96,7 +96,7 @@ export function totpSetupDetails(sharedSecret: string, username?: string): TOTPS
 }
 
 export async function setUpTOTP(
-  endpoint: string, accessToken: string, username: string | undefined,
+  endpoint: RequestTarget, accessToken: string, username: string | undefined,
 ): Promise<TOTPSetupDetails> {
   if (!accessToken) throw new UserUnAuthenticatedException();
 
@@ -109,7 +109,7 @@ export async function setUpTOTP(
 }
 
 export async function verifyTOTPSetup(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: VerifyTOTPSetupInput,
 ): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();

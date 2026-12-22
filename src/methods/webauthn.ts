@@ -1,10 +1,10 @@
 import type { AuthWebAuthnCredential, ListWebAuthnCredentialsInput, ListWebAuthnCredentialsOutput, DeleteWebAuthnCredentialInput } from '../types';
 import { UserUnAuthenticatedException } from '../types';
-import { cognitoFetch } from '../transport';
+import { cognitoFetch, type RequestTarget } from '../transport';
 import { assertValidCredentialCreationOptions } from '../passkey/types';
 
 export async function associateWebAuthnCredential(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
 ): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();
 
@@ -25,7 +25,7 @@ export async function associateWebAuthnCredential(
 }
 
 export async function listWebAuthnCredentials(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: ListWebAuthnCredentialsInput = {},
 ): Promise<ListWebAuthnCredentialsOutput> {
   if (!accessToken) throw new UserUnAuthenticatedException();
@@ -49,7 +49,7 @@ export async function listWebAuthnCredentials(
 }
 
 export async function deleteWebAuthnCredential(
-  endpoint: string, accessToken: string,
+  endpoint: RequestTarget, accessToken: string,
   input: DeleteWebAuthnCredentialInput,
 ): Promise<void> {
   if (!accessToken) throw new UserUnAuthenticatedException();
