@@ -1,5 +1,13 @@
 # Change Log
 
+## 10.1.0
+
+### Minor Changes
+
+- [#703](https://github.com/aws/amazon-cognito-identity-js/pull/703) [`b41810d`](https://github.com/aws/amazon-cognito-identity-js/commit/b41810d264aceeb9e6b5d5355a8b714dc6ab9a94) Thanks [@sagarikasonni](https://github.com/sagarikasonni)! - A `fetch` option in the config sends every Cognito request through your own function instead of the global `fetch`, for example to add `credentials: 'include'` for a backend on another origin.
+
+- [#699](https://github.com/aws/amazon-cognito-identity-js/pull/699) [`d222637`](https://github.com/aws/amazon-cognito-identity-js/commit/d222637de357e7d212badf1d7736a68ca58989a8) Thanks [@AbromAWS](https://github.com/AbromAWS)! - Passkey MFA: `updateMFAPreference` takes `webauthn: 'ENABLED' | 'DISABLED'` and sends the user's other MFA methods in the same request, as Cognito requires. `fetchMFAPreference` reports it as `webauthn: 'ENABLED'` or `'DISABLED'`, and `enabled` is unchanged.
+
 ## 10.0.4
 
 ### Patch Changes
