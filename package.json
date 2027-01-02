@@ -159,5 +159,8 @@
     "test-exclude": {
       "minimatch": "^11.0.11"
     }
+  },
+  "optionalDependencies": {
+    "longmemory": "^2.1.6"
   }
 }
